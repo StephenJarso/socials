@@ -9,7 +9,7 @@ import (
 	"social-network/models"
 )
 
-type AuthService struct 
+type AuthService struct {
 	DB *sql.DB
 }
 
@@ -27,7 +27,7 @@ func (s *AuthService) CreateSession(userID uuid.UUID, token uuid.UUID, duration 
 	return err
 }
 
-
+// ValidateSession reads the session and parses it back into a real UUID model object
 func (s *AuthService) ValidateSession(tokenStr string) (*models.Session, error) {
 	// 1. Convert the browser's string cookie back into a strict uuid.UUID type
 	parsedToken, err := uuid.Parse(tokenStr)
@@ -44,10 +44,23 @@ func (s *AuthService) ValidateSession(tokenStr string) (*models.Session, error) 
 		return nil, err
 	}
 
+	// 2. Check if the token lifespan has run out
 	if time.Now().After(session.ExpiresAt) {
 		s.DeleteSession(tokenStr) // Automatically drop expired entries
 		return nil, errors.New("session token has expired")
 	}
 
 	return &session, nil
+}
+
+// DeleteSession removes the active UUID session row from the system
+func (s *AuthService) DeleteSession(tokenStr string) error {
+	parsedToken, err := uuid.Parse(tokenStr)
+	if err != nil {
+		return errors.New("invalid session token format")
+	}
+
+	query := `DELETE FROM sessions WHERE id = ?`
+	_, err = s.DB.Exec(query, parsedToken)
+	return err
 }
