@@ -3,10 +3,10 @@ package handlers
 import (
 	"net/http"
 	"time"
-	
+
 	"github.com/google/uuid"
-	"social-network/services"
-	"social-network/utils"
+	"social-network/internal/services" 
+	"social-network/internal/utils"    
 )
 
 type AuthHandler struct {
