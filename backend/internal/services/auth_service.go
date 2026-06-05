@@ -4,10 +4,11 @@ import (
 	"database/sql"
 	"errors"
 	"time"
-	
+
 	"github.com/google/uuid"
-	"social-network/models"
+	"social-network/internal/models" 
 )
+
 
 type AuthService struct {
 	DB *sql.DB
