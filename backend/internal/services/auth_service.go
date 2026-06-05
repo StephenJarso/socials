@@ -43,3 +43,11 @@ func (s *AuthService) ValidateSession(tokenStr string) (*models.Session, error) 
 	if err != nil {
 		return nil, err
 	}
+
+	if time.Now().After(session.ExpiresAt) {
+		s.DeleteSession(tokenStr) // Automatically drop expired entries
+		return nil, errors.New("session token has expired")
+	}
+
+	return &session, nil
+}
