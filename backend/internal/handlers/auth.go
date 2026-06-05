@@ -43,3 +43,25 @@ func (h *AuthHandler) LoginHandler(w http.ResponseWriter, r *http.Request) {
 
 	w.Write([]byte("Successfully logged in with secure UUID tracking!"))
 }
+
+func (h *AuthHandler) LogoutHandler(w http.ResponseWriter, r *http.Request) {
+	cookie, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "Unauthorized: No session cookie found", http.StatusUnauthorized)
+		return
+	}
+
+	// Drop record row using the text cookie string value
+	h.AuthService.DeleteSession(cookie.Value)
+
+	// Invalidate browser storage
+	http.SetCookie(w, &http.Cookie{
+		Name:     "session_token",
+		Value:    "",
+		Expires:  time.Now().Add(-1 * time.Hour),
+		HttpOnly: true,
+		Path:     "/",
+	})
+
+	w.Write([]byte("Successfully logged out!"))
+}
