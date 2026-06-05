@@ -3,9 +3,8 @@ package middleware
 import (
 	"context"
 	"net/http"
-	"social-network/internal/services" 
+	"social-network/internal/services"
 )
-
 
 type AuthMiddleware struct {
 	AuthService *services.AuthService

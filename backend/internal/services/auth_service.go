@@ -5,10 +5,10 @@ import (
 	"errors"
 	"time"
 
-	"github.com/google/uuid"
-	"social-network/internal/models" 
-)
+	"social-network/internal/models"
 
+	"github.com/google/uuid"
+)
 
 type AuthService struct {
 	DB *sql.DB
@@ -30,7 +30,6 @@ func (s *AuthService) CreateSession(userID uuid.UUID, token uuid.UUID, duration 
 
 // ValidateSession reads the session and parses it back into a real UUID model object
 func (s *AuthService) ValidateSession(tokenStr string) (*models.Session, error) {
-	// 1. Convert the browser's string cookie back into a strict uuid.UUID type
 	parsedToken, err := uuid.Parse(tokenStr)
 	if err != nil {
 		return nil, errors.New("invalid session token format")
@@ -45,7 +44,6 @@ func (s *AuthService) ValidateSession(tokenStr string) (*models.Session, error) 
 		return nil, err
 	}
 
-	// 2. Check if the token lifespan has run out
 	if time.Now().After(session.ExpiresAt) {
 		s.DeleteSession(tokenStr) // Automatically drop expired entries
 		return nil, errors.New("session token has expired")

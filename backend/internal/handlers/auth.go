@@ -4,9 +4,10 @@ import (
 	"net/http"
 	"time"
 
+	"social-network/internal/services"
+	"social-network/internal/utils"
+
 	"github.com/google/uuid"
-	"social-network/internal/services" 
-	"social-network/internal/utils"    
 )
 
 type AuthHandler struct {
@@ -20,7 +21,7 @@ func (h *AuthHandler) LoginHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Mocking a User UUID for testing. In reality, this comes from your database after verifying credentials.
-	mockUserUUID := uuid.New() 
+	mockUserUUID := uuid.New()
 
 	// 1. Generate the secure unique UUID token object
 	tokenUUID := utils.GenerateSessionToken()
@@ -35,7 +36,7 @@ func (h *AuthHandler) LoginHandler(w http.ResponseWriter, r *http.Request) {
 	// 3. Send the session token down to the browser as a string text values
 	http.SetCookie(w, &http.Cookie{
 		Name:     "session_token",
-		Value:    tokenUUID.String(), // Turn UUID to string here
+		Value:    tokenUUID.String(),
 		Expires:  time.Now().Add(24 * time.Hour),
 		HttpOnly: true,
 		Path:     "/",
