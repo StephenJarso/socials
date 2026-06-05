@@ -31,3 +31,15 @@ func (h *AuthHandler) LoginHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Internal server error saving session", http.StatusInternalServerError)
 		return
 	}
+
+	// 3. Send the session token down to the browser as a string text values
+	http.SetCookie(w, &http.Cookie{
+		Name:     "session_token",
+		Value:    tokenUUID.String(), // Turn UUID to string here
+		Expires:  time.Now().Add(24 * time.Hour),
+		HttpOnly: true,
+		Path:     "/",
+	})
+
+	w.Write([]byte("Successfully logged in with secure UUID tracking!"))
+}
