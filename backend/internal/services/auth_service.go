@@ -9,7 +9,7 @@ import (
 	"social-network/models"
 )
 
-type AuthService struct {
+type AuthService struct 
 	DB *sql.DB
 }
 
@@ -26,3 +26,20 @@ func (s *AuthService) CreateSession(userID uuid.UUID, token uuid.UUID, duration 
 	_, err := s.DB.Exec(query, token, userID, expiresAt, createdAt)
 	return err
 }
+
+
+func (s *AuthService) ValidateSession(tokenStr string) (*models.Session, error) {
+	// 1. Convert the browser's string cookie back into a strict uuid.UUID type
+	parsedToken, err := uuid.Parse(tokenStr)
+	if err != nil {
+		return nil, errors.New("invalid session token format")
+	}
+
+	query := `SELECT id, user_id, expires_at, created_at FROM sessions WHERE id = ?`
+	row := s.DB.QueryRow(query, parsedToken)
+
+	var session models.Session
+	err = row.Scan(&session.ID, &session.UserID, &session.ExpiresAt, &session.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
