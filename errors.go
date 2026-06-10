@@ -18,3 +18,6 @@ func NewAppError(statusCode int, message string, details string) *AppError {
 		Details:    details,
 	}
 }
+func Internal(msg string, details string) *AppError {
+	return NewAppError(http.StatusInternalServerError, msg, details)
+}
