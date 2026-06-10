@@ -3,12 +3,15 @@ package main
 import (
 	"database/sql"
 	"log"
+	"net/http"
+	"time"
 
-	// 1. Imports our own database package so main.go can use RunMigrations
-	"social-network/pkg/db"
-
-	// 2. Registers the SQLite3 driver behind the scenes so sql.Open knows how to work
+	// Registers the SQLite3 driver behind the scenes
 	_ "github.com/mattn/go-sqlite3"
+
+	// Core framework packages
+	"social-network/backend/internal/middleware"
+	"social-network/backend/pkg/db" // Adjust if your module path doesn't use 'backend/' prefix
 )
 
 func main() {
