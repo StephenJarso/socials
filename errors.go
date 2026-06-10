@@ -21,3 +21,6 @@ func NewAppError(statusCode int, message string, details string) *AppError {
 func Internal(msg string, details string) *AppError {
 	return NewAppError(http.StatusInternalServerError, msg, details)
 }
+func BadRequest(msg string, details string) *AppError {
+	return NewAppError(http.StatusBadRequest, msg, details)
+}
