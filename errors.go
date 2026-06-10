@@ -1,0 +1,13 @@
+package errors
+
+import "net/http"
+
+type AppError struct {
+	StatusCode int    `json:"status_code"`
+	Message    string `json:"message"`
+	Details    string `json:"details,omitempty"`
+}
+
+func (e *AppError) Error() string {
+	return e.Message
+}
