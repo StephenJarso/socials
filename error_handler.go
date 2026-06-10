@@ -24,3 +24,17 @@ func GlobalErrorHandler(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+func SendError(w http.ResponseWriter, err error) {
+	w.Header().Set("Content-Type", "application/json")
+	
+	// If it's our custom structural AppError, use its status code
+	if appErr, ok := err.(*errors.AppError); ok {
+		w.WriteHeader(appErr.StatusCode)
+		json.NewEncoder(w).Encode(appErr)
+		return
+	}
+
+	// Fallback for standard native Go errors
+	w.WriteHeader(http.StatusInternalServerError)
+	json.NewEncoder(w).Encode(errors.Internal(err.Error(), "Uncategorized native application error"))
+}
