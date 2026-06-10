@@ -11,3 +11,10 @@ type AppError struct {
 func (e *AppError) Error() string {
 	return e.Message
 }
+func NewAppError(statusCode int, message string, details string) *AppError {
+	return &AppError{
+		StatusCode: statusCode,
+		Message:    message,
+		Details:    details,
+	}
+}
