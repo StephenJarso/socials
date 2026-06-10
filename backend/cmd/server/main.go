@@ -30,5 +30,17 @@ func main() {
 	}
 	log.Println("💾 Database verification completely successful.")
 
+
+// 2. Routing multiplexer setup
+	mux := http.NewServeMux()
+
+	// Simple health check route
+	mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"status":"healthy","database":"connected","timestamp":"` + time.Now().Format(time.RFC3339) + `"}`))
+	})
+
+
 	log.Println("🌐 System online! Database verification completely successful.")
 }
