@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	// Registers the SQLite3 driver behind the scenes
+	
 	_ "github.com/mattn/go-sqlite3"
 
 	// Core framework packages
@@ -24,10 +24,11 @@ func main() {
 	}
 	defer sqliteConn.Close()
 
-	// 4. Calls your automated script to read SQL files and build tables BEFORE the server turns on
+	/// Run migration pipeline BEFORE starting the server
 	if err := db.RunMigrations(sqliteConn); err != nil {
 		log.Fatalf("❌ BOOT ERROR: Database migration pipeline failed: %v", err)
 	}
+	log.Println("💾 Database verification completely successful.")
 
 	log.Println("🌐 System online! Database verification completely successful.")
 }
