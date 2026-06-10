@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	
+	// Registers the SQLite3 driver behind the scenes
 	_ "github.com/mattn/go-sqlite3"
 
 	// Core framework packages
@@ -17,21 +17,20 @@ import (
 func main() {
 	log.Println("--- Launching Social Network Core Application ---")
 
-	// 3. Opens or creates our local database file.
+	// 1. Database Initialization & Verification
 	sqliteConn, err := sql.Open("sqlite3", "./social_network.db")
 	if err != nil {
 		log.Fatalf("❌ BOOT ERROR: Could not open database connection: %v", err)
 	}
 	defer sqliteConn.Close()
 
-	/// Run migration pipeline BEFORE starting the server
+	// Run migration pipeline BEFORE starting the server
 	if err := db.RunMigrations(sqliteConn); err != nil {
 		log.Fatalf("❌ BOOT ERROR: Database migration pipeline failed: %v", err)
 	}
 	log.Println("💾 Database verification completely successful.")
 
-
-// 2. Routing multiplexer setup
+	// 2. Routing multiplexer setup
 	mux := http.NewServeMux()
 
 	// Simple health check route
@@ -41,6 +40,23 @@ func main() {
 		w.Write([]byte(`{"status":"healthy","database":"connected","timestamp":"` + time.Now().Format(time.RFC3339) + `"}`))
 	})
 
+	// TODO: Register upcoming feature handlers here as they get merged
 
-	log.Println("🌐 System online! Database verification completely successful.")
+	// 3. Wrap entire engine with your Global Error Handler Middleware
+	protectedRoutes := middleware.GlobalErrorHandler(mux)
+
+	// 4. Server configuration Parameters
+	serverPort := ":8080"
+	server := &http.Server{
+		Addr:         serverPort,
+		Handler:      protectedRoutes,
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 10 * time.Second,
+		IdleTimeout:  120 * time.Second,
+	}
+
+	log.Printf("🌐 System Online! Server spinning up on port %s...", serverPort)
+	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Fatalf("❌ FATAL: Server failed to start: %v", err)
+	}
 }
