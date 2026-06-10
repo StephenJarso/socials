@@ -27,3 +27,6 @@ func BadRequest(msg string, details string) *AppError {
 func Unauthorized(msg string, details string) *AppError {
 	return NewAppError(http.StatusUnauthorized, msg, details)
 }
+func NotFound(msg string, details string) *AppError {
+	return NewAppError(http.StatusNotFound, msg, details)
+}
