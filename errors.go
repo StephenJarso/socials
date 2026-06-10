@@ -24,3 +24,6 @@ func Internal(msg string, details string) *AppError {
 func BadRequest(msg string, details string) *AppError {
 	return NewAppError(http.StatusBadRequest, msg, details)
 }
+func Unauthorized(msg string, details string) *AppError {
+	return NewAppError(http.StatusUnauthorized, msg, details)
+}
