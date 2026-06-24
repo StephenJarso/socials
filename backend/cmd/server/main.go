@@ -59,8 +59,10 @@ func main() {
 	mux.HandleFunc("/api/auth/logout", handlers.LogoutHandler(sqliteConn))
 	mux.HandleFunc("/api/auth/me", handlers.MeHandler(sqliteConn))
 
-	// Public user profile + visibility toggle
+	// Public user profile + owner-only profile updates
 	mux.HandleFunc("/api/users", handlers.ProfileHandler(userService, followService))
+	mux.Handle("/api/users/me", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.UpdateProfileHandler(userService))))
+	mux.Handle("/api/users/me/avatar", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.UploadAvatarHandler(userService))))
 	mux.Handle("/api/users/visibility", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.ToggleVisibilityHandler(userService))))
 
 	// Event routes

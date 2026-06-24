@@ -3,11 +3,16 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/google/uuid"
 
 	"backend/internal/middleware"
+	"backend/internal/models"
 	"backend/internal/services"
 )
 
@@ -186,9 +191,229 @@ func ProfileHandler(svc *services.UserService, followSvc *services.FollowService
 		}
 		if user.AvatarImageID != nil {
 			resp["avatar_image_id"] = user.AvatarImageID.String()
+			if url := avatarURLFromID(*user.AvatarImageID); url != "" {
+				resp["avatar_image_url"] = url
+			}
 		}
 
 		writeJSON(w, http.StatusOK, resp)
+	}
+}
+
+func buildProfileResponse(user models.User, isOwner, isFollower bool) map[string]interface{} {
+	resp := map[string]interface{}{
+		"id":               user.ID.String(),
+		"first_name":       user.FirstName,
+		"last_name":        user.LastName,
+		"nickname":         user.Nickname,
+		"avatar_image_id":  nil,
+		"avatar_image_url": nil,
+		"about_me":         user.AboutMe,
+		"is_public":        user.IsPublic,
+		"created_at":       user.CreatedAt,
+		"is_owner":         isOwner,
+		"is_follower":      isFollower,
+	}
+	if user.AvatarImageID != nil {
+		resp["avatar_image_id"] = user.AvatarImageID.String()
+		if url := avatarURLFromID(*user.AvatarImageID); url != "" {
+			resp["avatar_image_url"] = url
+		}
+	}
+	return resp
+}
+
+type ProfileUpdatePayload struct {
+	FirstName *string `json:"first_name"`
+	LastName  *string `json:"last_name"`
+	Nickname  *string `json:"nickname"`
+	AboutMe   *string `json:"about_me"`
+}
+
+func UpdateProfileHandler(svc *services.UserService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"message": "method not allowed"})
+			return
+		}
+
+		actorStr := middleware.GetUserID(r)
+		if actorStr == "" {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "unauthorized"})
+			return
+		}
+
+		actorID, err := uuid.Parse(actorStr)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "invalid user id"})
+			return
+		}
+
+		var p ProfileUpdatePayload
+		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "invalid payload"})
+			return
+		}
+
+		if p.FirstName == nil && p.LastName == nil && p.Nickname == nil && p.AboutMe == nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "no fields to update"})
+			return
+		}
+
+		update := services.UpdateProfilePayload{
+			FirstName: p.FirstName,
+			LastName:  p.LastName,
+			Nickname:  p.Nickname,
+			AboutMe:   p.AboutMe,
+		}
+
+		if err := svc.UpdateProfile(r.Context(), actorID, update); err != nil {
+			if errors.Is(err, services.ErrUserNotFound) {
+				writeJSON(w, http.StatusNotFound, map[string]string{"message": "user not found"})
+				return
+			}
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"message": "failed to update profile"})
+			return
+		}
+
+		user, err := svc.GetByID(r.Context(), actorID)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"message": "failed to load profile"})
+			return
+		}
+
+		writeJSON(w, http.StatusOK, buildProfileResponse(user, true, false))
+	}
+}
+
+func UploadAvatarHandler(svc *services.UserService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"message": "method not allowed"})
+			return
+		}
+
+		actorStr := middleware.GetUserID(r)
+		if actorStr == "" {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "unauthorized"})
+			return
+		}
+
+		actorID, err := uuid.Parse(actorStr)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "invalid user id"})
+			return
+		}
+
+		if err := r.ParseMultipartForm(5 << 20); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "invalid multipart form"})
+			return
+		}
+
+		file, _, err := r.FormFile("avatar")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "avatar file required"})
+			return
+		}
+		defer file.Close()
+
+		sniff := make([]byte, 512)
+		n, err := file.Read(sniff)
+		if err != nil && err != io.EOF {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "could not read avatar file"})
+			return
+		}
+		if _, err := file.Seek(0, 0); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"message": "failed to process avatar"})
+			return
+		}
+
+		contentType := http.DetectContentType(sniff[:n])
+		ext := extensionFromImageContentType(contentType)
+		if ext == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "unsupported avatar format"})
+			return
+		}
+
+		avatarID := uuid.New()
+		filename := avatarID.String() + ext
+		avatarDir := avatarStorageDir()
+		if err := os.MkdirAll(avatarDir, os.ModePerm); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"message": "failed to save avatar"})
+			return
+		}
+
+		dst, err := os.Create(filepath.Join(avatarDir, filename))
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"message": "failed to save avatar"})
+			return
+		}
+		defer dst.Close()
+
+		if _, err := io.Copy(dst, file); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"message": "failed to save avatar"})
+			return
+		}
+
+		if err := svc.UpdateProfile(r.Context(), actorID, services.UpdateProfilePayload{AvatarImageID: &avatarID}); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"message": "failed to update avatar"})
+			return
+		}
+
+		writeJSON(w, http.StatusOK, map[string]string{
+			"avatar_image_id":  avatarID.String(),
+			"avatar_image_url": "/avatars/" + filename,
+		})
+	}
+}
+
+func avatarStorageDir() string {
+	candidates := []string{
+		filepath.Join("..", "frontend", "public", "avatars"),
+		filepath.Join("frontend", "public", "avatars"),
+	}
+	checks := []string{
+		filepath.Join("..", "frontend", "public"),
+		filepath.Join("frontend", "public"),
+	}
+	for i, check := range checks {
+		if _, err := os.Stat(check); err == nil {
+			return candidates[i]
+		}
+	}
+	return candidates[0]
+}
+
+func avatarURLFromID(avatarID uuid.UUID) string {
+	avatarDir := avatarStorageDir()
+	entries, err := os.ReadDir(avatarDir)
+	if err != nil {
+		return ""
+	}
+	prefix := avatarID.String()
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		if strings.HasPrefix(entry.Name(), prefix) {
+			return "/avatars/" + entry.Name()
+		}
+	}
+	return ""
+}
+
+func extensionFromImageContentType(contentType string) string {
+	switch contentType {
+	case "image/jpeg":
+		return ".jpg"
+	case "image/png":
+		return ".png"
+	case "image/gif":
+		return ".gif"
+	case "image/webp":
+		return ".webp"
+	default:
+		return ""
 	}
 }
 
