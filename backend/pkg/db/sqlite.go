@@ -11,6 +11,17 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+type Config struct {
+	FilePath       string
+	MaxOpenConns   int
+	MaxIdleConns   int
+	ConnMaxLifetime time.Duration
+}
+
+type DB struct {
+	conn *sql.DB
+}
+
 // NewSQLite creates and initializes a tuned SQLite database connection pool.
 //
 // What this function does step by step:
