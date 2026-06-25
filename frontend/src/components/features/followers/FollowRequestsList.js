@@ -22,3 +22,15 @@ export default function FollowRequestsList() {
             'Authorization': `Bearer ${token}`
           }
         });
+if (!response.ok) throw new Error('Failed to retrieve follow requests.');
+        const data = await response.json();
+        setRequests(data.requests || []);
+      } catch (err) {
+        console.error(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchRequests();
+  }, []);
