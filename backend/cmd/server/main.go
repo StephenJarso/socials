@@ -61,6 +61,8 @@ func main() {
 
 	// Public user profile + visibility toggle
 	mux.HandleFunc("/api/users", handlers.ProfileHandler(userService, followService))
+	mux.HandleFunc("/api/users/followers", handlers.FollowersHandler(userService, followService))
+	mux.HandleFunc("/api/users/following", handlers.FollowingHandler(userService, followService))
 	mux.Handle("/api/users/visibility", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.ToggleVisibilityHandler(userService))))
 
 	// Event routes
