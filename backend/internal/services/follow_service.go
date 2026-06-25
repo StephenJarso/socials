@@ -2,6 +2,7 @@ package services
 
 import (
     "fmt"
+    "sort"
     "sync"
 
     "github.com/google/uuid"
@@ -103,6 +104,31 @@ func (s *FollowService) GetFollowers(user uuid.UUID) []uuid.UUID {
 }
 
 // GetFollowing returns IDs that the user is following.
+func idsFromSet(set map[string]struct{}, offset, limit int) []uuid.UUID {
+    if len(set) == 0 || offset >= len(set) {
+        return nil
+    }
+
+    ids := make([]string, 0, len(set))
+    for id := range set {
+        ids = append(ids, id)
+    }
+    sort.Strings(ids)
+
+    end := offset + limit
+    if end > len(ids) {
+        end = len(ids)
+    }
+
+    out := make([]uuid.UUID, 0, end-offset)
+    for _, id := range ids[offset:end] {
+        if u, err := uuid.Parse(id); err == nil {
+            out = append(out, u)
+        }
+    }
+    return out
+}
+
 func (s *FollowService) GetFollowing(user uuid.UUID) []uuid.UUID {
     s.mu.RLock()
     defer s.mu.RUnlock()
@@ -110,11 +136,37 @@ func (s *FollowService) GetFollowing(user uuid.UUID) []uuid.UUID {
     if !ok {
         return nil
     }
-    out := make([]uuid.UUID, 0, len(set))
-    for id := range set {
-        if u, err := uuid.Parse(id); err == nil {
-            out = append(out, u)
-        }
+    return idsFromSet(set, 0, len(set))
+}
+
+func (s *FollowService) CountFollowers(user uuid.UUID) int {
+    s.mu.RLock()
+    defer s.mu.RUnlock()
+    return len(s.followers[user.String()])
+}
+
+func (s *FollowService) CountFollowing(user uuid.UUID) int {
+    s.mu.RLock()
+    defer s.mu.RUnlock()
+    return len(s.following[user.String()])
+}
+
+func (s *FollowService) GetFollowersPage(user uuid.UUID, offset, limit int) []uuid.UUID {
+    s.mu.RLock()
+    defer s.mu.RUnlock()
+    set, ok := s.followers[user.String()]
+    if !ok {
+        return nil
     }
-    return out
+    return idsFromSet(set, offset, limit)
+}
+
+func (s *FollowService) GetFollowingPage(user uuid.UUID, offset, limit int) []uuid.UUID {
+    s.mu.RLock()
+    defer s.mu.RUnlock()
+    set, ok := s.following[user.String()]
+    if !ok {
+        return nil
+    }
+    return idsFromSet(set, offset, limit)
 }
