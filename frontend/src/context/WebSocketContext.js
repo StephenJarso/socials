@@ -8,7 +8,7 @@ import { WS_URL } from '@/lib/config'
 const WebSocketContext = createContext(null)
 
 export function WebSocketProvider({ children }) {
-  const { token, isAuthenticated } = useAuth()
+  const { isAuthenticated, isLoading } = useAuth()
   const [connectionStatus, setConnectionStatus] = useState('DISCONNECTED') // DISCONNECTED, CONNECTING, CONNECTED, RECONNECTING
 
   const wsRef = useRef(null)
@@ -26,7 +26,6 @@ export function WebSocketProvider({ children }) {
         return
       }
 
-      // Distribute message to all registered listeners matching this type
       listenersRef.current.forEach((listener) => {
         if (listener.type === message.type || listener.type === '*') {
           listener.callback(message.payload || message)
@@ -39,27 +38,27 @@ export function WebSocketProvider({ children }) {
 
   // 2. Core Connection Logic
   const connect = useCallback(() => {
-    if (!isAuthenticated || !token) {
+    if (!isAuthenticated) {
       setConnectionStatus('DISCONNECTED')
       return
     }
 
-    // Clean up any existing connection cycles before opening a new one
     if (wsRef.current) {
       wsRef.current.close()
     }
 
-    setConnectionStatus((prev) => (prev === 'DISCONNECTED' ? 'CONNECTING' : 'RERECONNECTING'))
+    setConnectionStatus((prev) => (prev === 'DISCONNECTED' ? 'CONNECTING' : 'RECONNECTING'))
 
-    // Append token as a query parameter for authentication verification
-    const socketUrl = `${WS_URL}?token=${encodeURIComponent(token)}`
-    const ws = new WebSocket(socketUrl)
+    // Session auth is carried via the httpOnly cookie. Browsers attach
+    // cookies to WebSocket upgrade requests automatically for same-origin
+    // (or CORS-credentialed) connections, so no token needs to be put in
+    // the URL here.
+    const ws = new WebSocket(WS_URL)
     wsRef.current = ws
 
     ws.onopen = () => {
-      console.log('WebSocket Connection Established.')
       setConnectionStatus('CONNECTED')
-      reconnectDelayRef.current = 1000 // Reset exponential backoff on successful handshake
+      reconnectDelayRef.current = 1000 // Reset backoff on success
     }
 
     ws.onmessage = handleMessage
@@ -67,44 +66,37 @@ export function WebSocketProvider({ children }) {
     ws.onclose = (event) => {
       wsRef.current = null
 
-      // If closing was clean or initiated because of logout, don't attempt reconnection
       if (event.wasClean || !isAuthenticated) {
         setConnectionStatus('DISCONNECTED')
-        console.log('WebSocket Connection Closed Cleanly.')
         return
       }
 
-      // Drop encountered -> Trigger Reconnect with Exponential Backoff
       setConnectionStatus('RECONNECTING')
-      console.log(`WebSocket dropped. Reconnecting in ${reconnectDelayRef.current}ms...`)
 
       reconnectTimeoutRef.current = setTimeout(() => {
-        // Double the delay for the next attempt, capped at max threshold
         reconnectDelayRef.current = Math.min(reconnectDelayRef.current * 2, maxReconnectDelay)
         connect()
       }, reconnectDelayRef.current)
     }
 
-    ws.onerror = (error) => {
-      console.error('WebSocket Error Occurred:', error)
-      ws.close() // Forces onclose lifecycle to manage the state mechanics smoothly
+    ws.onerror = () => {
+      ws.close()
     }
-  }, [isAuthenticated, token, handleMessage])
+  }, [isAuthenticated, handleMessage])
 
-  // 3. Graceful Teardown Mechanics
+  // 3. Graceful Teardown
   const disconnect = useCallback(() => {
     if (reconnectTimeoutRef.current) {
       clearTimeout(reconnectTimeoutRef.current)
     }
     if (wsRef.current) {
-      // 1000 indicates a normal, intentional closure sequence
       wsRef.current.close(1000, 'Intentional Disconnect / Logout')
       wsRef.current = null
     }
     setConnectionStatus('DISCONNECTED')
   }, [])
 
-  // 4. Global Sender Blueprint
+  // 4. Global Sender
   const send = useCallback((type, payload) => {
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
       console.error(`Cannot send message. WebSocket is not open. Type: ${type}`)
@@ -114,9 +106,10 @@ export function WebSocketProvider({ children }) {
     return true
   }, [])
 
-  // Sync state transitions directly to user session presence
   useEffect(() => {
-    if (isAuthenticated && token) {
+    if (isLoading) return
+
+    if (isAuthenticated) {
       connect()
     } else {
       disconnect()
@@ -125,12 +118,13 @@ export function WebSocketProvider({ children }) {
     return () => {
       disconnect()
     }
-  }, [isAuthenticated, token, connect, disconnect])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated, isLoading])
 
   const value = {
     connectionStatus,
     send,
-    listeners: listenersRef.current, // Expose references securely for hook registrations
+    listeners: listenersRef.current,
   }
 
   return <WebSocketContext.Provider value={value}>{children}</WebSocketContext.Provider>
