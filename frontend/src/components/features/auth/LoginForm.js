@@ -1,18 +1,19 @@
 'use client'
 
 import React, { useState } from 'react'
-import api from '@/lib/apiClient'
-import { useAuth } from '../../hooks/useAuth'
+import { useRouter } from 'next/navigation'
+import { useAuth } from '@/hooks/useAuth'
 
 export default function LoginForm() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const { setToken } = useAuth()
+  const { login } = useAuth()
+  const router = useRouter()
 
-  const validateForm = () => {
-    if (!email.includes('@')) {
+  function validateForm() {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setError('Please enter a valid email address.')
       return false
     }
@@ -22,26 +23,29 @@ export default function LoginForm() {
     }
     return true
   }
-  const handleSubmit = async (e) => {
-    e.preventDefault()
+
+  async function handleSubmit(event) {
+    event.preventDefault()
     setError('')
 
     if (!validateForm()) return
     setLoading(true)
 
     try {
-      const response = await api.post('/api/auth/login', { email, password })
-      setToken(response.data.token)
-      window.location.href = '/feed'
+      await login({ email, password })
+      router.push('/feed')
     } catch (err) {
-      setError(err.message)
+      setError(err?.response?.data?.message || 'Login failed. Please try again.')
     } finally {
       setLoading(false)
     }
   }
+
   return (
     <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-md">
-      <h2 className="mb-6 text-center text-2xl font-bold text-gray-800">Login to Social Network</h2>
+      <h2 className="mb-6 text-center text-2xl font-bold text-gray-800">
+        Login to Social Network
+      </h2>
 
       {error && (
         <div className="mb-4 rounded border border-red-200 bg-red-100 p-3 text-sm text-red-600">

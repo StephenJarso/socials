@@ -1,14 +1,30 @@
-import { useAuth } from '../hooks/useAuth';
-import { useRouter } from 'next/navigation';
+'use client'
+
+import { useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import { useAuth } from '@/hooks/useAuth'
 
 export default function ProtectedRoute({ children }) {
-  const { token } = useAuth();
-  const router = useRouter();
+  const { isAuthenticated, isLoading } = useAuth()
+  const router = useRouter()
 
-  if (!token) {
-    router.push('/auth/login');
-    return null;
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      router.push('/login')
+    }
+  }, [isLoading, isAuthenticated, router])
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center text-sm text-gray-500">
+        Loading...
+      </div>
+    )
   }
 
-  return children;
+  if (!isAuthenticated) {
+    return null
+  }
+
+  return children
 }
