@@ -1,22 +1,30 @@
-import React from 'react';
-import { useRouter } from 'next/navigation';
-import { useAuth } from '../../hooks/useAuth';
+'use client'
 
-const Logout = () => {
-  const { setToken } = useAuth();
-  const router = useRouter();
+import React, { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { useAuth } from '@/hooks/useAuth'
 
-  const handleLogout = () => {
-    setToken(null);
-    router.push('/auth/login');
-  };
+export default function Logout() {
+  const { logout } = useAuth()
+  const router = useRouter()
+  const [loading, setLoading] = useState(false)
+
+  async function handleLogout() {
+    setLoading(true)
+    try {
+      await logout()
+    } finally {
+      router.push('/login')
+    }
+  }
 
   return (
-    <button className="bg-red-600 text-white px-4 py-2 rounded"
-           onClick={handleLogout}
+    <button
+      className="rounded bg-red-600 px-4 py-2 text-white hover:bg-red-700 disabled:bg-red-300"
+      onClick={handleLogout}
+      disabled={loading}
     >
-      Logout
+      {loading ? 'Logging out...' : 'Logout'}
     </button>
-  );
-};
-export default Logout;
+  )
+}
