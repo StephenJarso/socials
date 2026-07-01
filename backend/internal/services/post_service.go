@@ -7,7 +7,113 @@ import (
 
 	"github.com/google/uuid"
 )
+type ReactionType string
 
+const (
+	ReactionLike    ReactionType = "like"
+	ReactionDislike ReactionType = "dislike"
+)
+
+type Post struct {
+	ID           uuid.UUID  `json:"id"`
+	UserID       uuid.UUID  `json:"user_id"`
+	Content      string     `json:"content"`
+	ImageID      *uuid.UUID `json:"image_id,omitempty"`
+	PrivacyLevel string     `json:"privacy_level"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+	DeletedAt    *time.Time `json:"-"`
+}
+
+type PostRecipient struct {
+	ID        uuid.UUID `json:"id"`
+	PostID    uuid.UUID `json:"post_id"`
+	UserID    uuid.UUID `json:"user_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type PostReaction struct {
+	UserID       uuid.UUID    `json:"user_id"`
+	PostID       uuid.UUID    `json:"post_id"`
+	ReactionType ReactionType `json:"reaction_type"`
+}
+
+type Comment struct {
+	ID        uuid.UUID  `json:"id"`
+	UserID    uuid.UUID  `json:"user_id"`
+	PostID    uuid.UUID  `json:"post_id"`
+	ParentID  *uuid.UUID `json:"parent_id,omitempty"`
+	Content   string     `json:"content"`
+	ImageID   *uuid.UUID `json:"image_id,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	DeletedAt *time.Time `json:"-"`
+}
+
+type User struct {
+	ID        uuid.UUID `json:"id"`
+	FirstName string    `json:"first_name"`
+	LastName  string    `json:"last_name"`
+}
+
+type WebSocketMessage struct {
+	Type string      `json:"type"`
+	Data interface{} `json:"data"`
+}
+
+// PostFilter for querying posts
+type PostFilter struct {
+	UserID  *uuid.UUID
+	GroupID *uuid.UUID
+	Limit   int
+	Offset  int
+}
+
+// ---- Stub repository interfaces (implement later) ----
+
+type PostRepository interface {
+	Create(ctx context.Context, post *Post) error
+	GetByID(ctx context.Context, id uuid.UUID) (*Post, error)
+	GetMany(ctx context.Context, filter PostFilter) ([]Post, error)
+	Update(ctx context.Context, post *Post) error
+	AddRecipient(ctx context.Context, r *PostRecipient) error
+	GetRecipients(ctx context.Context, postID uuid.UUID) ([]PostRecipient, error)
+	GetFeedPosts(ctx context.Context, userIDs []uuid.UUID, limit, offset int) ([]Post, error)
+	GetGroupPosts(ctx context.Context, groupID uuid.UUID, limit, offset int) ([]Post, error)
+}
+
+type CommentRepository interface {
+	Create(ctx context.Context, c *Comment) error
+	GetByID(ctx context.Context, id uuid.UUID) (*Comment, error)
+	GetByPostID(ctx context.Context, postID uuid.UUID) ([]Comment, error)
+	Update(ctx context.Context, c *Comment) error
+}
+
+type ReactionRepository interface {
+	CreatePostReaction(ctx context.Context, r *PostReaction) error
+	GetPostReaction(ctx context.Context, userID, postID uuid.UUID) (*PostReaction, error)
+	GetPostReactions(ctx context.Context, postID uuid.UUID) ([]PostReaction, error)
+	UpdatePostReaction(ctx context.Context, r *PostReaction) error
+	DeletePostReaction(ctx context.Context, userID, postID uuid.UUID) error
+}
+
+type UserRepository interface {
+	GetByID(ctx context.Context, id uuid.UUID) (*User, error)
+	GetFollowRelationship(ctx context.Context, userID, viewerID uuid.UUID) (*struct{ Status string }, error)
+	GetFollowing(ctx context.Context, userID uuid.UUID) ([]struct{ FollowingID uuid.UUID }, error)
+}
+
+type ImageRepository interface {
+	GetByID(ctx context.Context, id uuid.UUID) (interface{}, error)
+}
+
+type GroupRepository interface {
+	IsMember(ctx context.Context, groupID, userID uuid.UUID) (bool, error)
+}
+
+type WebSocketHub interface {
+	Publish(msg WebSocketMessage)
+}
 // PostService defines the interface for post-related business logic
 type PostService interface {
 	// Core CRUD operations
@@ -61,13 +167,13 @@ type AddCommentRequest struct {
 	ParentID *uuid.UUID `json:"parent_id,omitempty"`
 }
 
-// PostFilter represents filters for querying posts
-type PostFilter struct {
-	UserID    *uuid.UUID
-	GroupID   *uuid.UUID
-	Limit     int
-	Offset    int
-}
+// // PostFilter represents filters for querying posts
+// type PostFilter struct {
+// 	UserID    *uuid.UUID
+// 	GroupID   *uuid.UUID
+// 	Limit     int
+// 	Offset    int
+// }
 
 // postService implements the PostService interface
 type postService struct {

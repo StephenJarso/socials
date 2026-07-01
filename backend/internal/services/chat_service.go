@@ -246,7 +246,7 @@ func (s *ChatService) SendGroupMessage(
 		}
 
 		b, _ := json.Marshal(payload)
-		s.hub.BroadcastToRoom(groupID.String(), b)
+		s.hub.BroadcastToRoom(groupID, b)
 	}
 
 	return msg, nil

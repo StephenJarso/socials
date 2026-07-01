@@ -6,12 +6,30 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
-	// migration tool downloaded
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/sqlite3"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
 )
+
+// DB wraps the standard sql.DB with helpers.
+type DB struct {
+	conn *sql.DB
+}
+
+// Config holds SQLite connection settings.
+type Config struct {
+	FilePath        string
+	MaxOpenConns    int
+	MaxIdleConns    int
+	ConnMaxLifetime time.Duration
+}
+
+// Conn returns the underlying *sql.DB (used by handlers/services).
+func (d *DB) Conn() *sql.DB {
+	return d.conn
+}
 
 type schemaColumn struct {
 	table      string
