@@ -152,7 +152,11 @@ export default function SettingsPage() {
         {/* Profile Card */}
         <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
           <div className="mb-6 flex items-center gap-4">
-            <Avatar src={null} alt="Profile" fallback={settings.firstName?.[0] || 'U'} size="xl" />
+            <Avatar
+              src={user?.avatar_url}
+              name={[settings.firstName, settings.lastName].filter(Boolean).join(' ').trim() || user?.username || 'Profile'}
+              size="xl"
+            />
             <div>
               <h2 className="text-lg font-bold text-gray-900">Profile Information</h2>
               <p className="text-sm text-gray-500">Update your personal details</p>
