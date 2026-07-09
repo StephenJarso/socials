@@ -8,6 +8,7 @@ import (
 
 	"backend/internal/middleware"
 	"backend/internal/services"
+	"backend/internal/websocket"
 
 	"github.com/google/uuid"
 )
@@ -15,12 +16,14 @@ import (
 type GroupHandler struct {
 	groupService *services.GroupService
 	db           *sql.DB
+	hub          *websocket.Hub
 }
 
-func NewGroupHandler(groupService *services.GroupService, db *sql.DB) *GroupHandler {
+func NewGroupHandler(groupService *services.GroupService, db *sql.DB, hub *websocket.Hub) *GroupHandler {
 	return &GroupHandler{
 		groupService: groupService,
 		db:           db,
+		hub:          hub,
 	}
 }
 
@@ -35,14 +38,18 @@ func pathParam(r *http.Request, key string) string {
 }
 
 type GroupJSON struct {
-	ID            string `json:"id"`
-	Title         string `json:"title"`
-	Description   string `json:"description"`
-	CreatorID     string `json:"creator_id"`
-	CoverImageUrl string `json:"cover_image_url,omitempty"`
-	MemberCount   int    `json:"member_count"`
-	Privacy       string `json:"privacy"`
-	CreatedAt     string `json:"created_at"`
+	ID                string `json:"id"`
+	Title             string `json:"title"`
+	Description       string `json:"description"`
+	CreatorID         string `json:"creator_id"`
+	CoverImageID      string `json:"cover_image_id,omitempty"`
+	CoverImageUrl     string `json:"cover_image_url,omitempty"`
+	MemberCount       int    `json:"member_count"`
+	Privacy           string `json:"privacy"`
+	CreatedAt         string `json:"created_at"`
+	UnreadCount       int    `json:"unread_count"`
+	IsMember          bool   `json:"is_member"`
+	JoinRequestStatus string `json:"join_request_status,omitempty"`
 }
 
 type GroupMemberJSON struct {
@@ -93,12 +100,24 @@ func (h *GroupHandler) CreateGroup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Title       string `json:"title"`
-		Description string `json:"description"`
+		Title        string `json:"title"`
+		Description  string `json:"description"`
+		Privacy      string `json:"privacy"`
+		CoverImageID string `json:"cover_image_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Title == "" {
 		http.Error(w, "invalid request payload", http.StatusBadRequest)
 		return
+	}
+
+	privacy := req.Privacy
+	if privacy == "" {
+		privacy = "public"
+	}
+
+	var coverImageID interface{}
+	if req.CoverImageID != "" {
+		coverImageID = req.CoverImageID
 	}
 
 	groupID := uuid.New().String()
@@ -112,9 +131,9 @@ func (h *GroupHandler) CreateGroup(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback()
 
 	_, err = tx.ExecContext(r.Context(), `
-		INSERT INTO groups (id, title, description, creator_id, created_at, updated_at, is_active)
-		VALUES (?, ?, ?, ?, ?, ?, 1)
-	`, groupID, req.Title, req.Description, userIDStr, now, now)
+		INSERT INTO groups (id, title, description, creator_id, privacy, cover_image_id, created_at, updated_at, is_active)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+	`, groupID, req.Title, req.Description, userIDStr, privacy, coverImageID, now, now)
 	if err != nil {
 		http.Error(w, "failed to insert group: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -136,16 +155,23 @@ func (h *GroupHandler) CreateGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var coverImageUrl string
+	if req.CoverImageID != "" {
+		_ = h.db.QueryRowContext(r.Context(), "SELECT image_url FROM images WHERE id = ?", req.CoverImageID).Scan(&coverImageUrl)
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(GroupJSON{
-		ID:          groupID,
-		Title:       req.Title,
-		Description: req.Description,
-		CreatorID:   userIDStr,
-		MemberCount: 1,
-		Privacy:     "public",
-		CreatedAt:   now.Format(time.RFC3339),
+		ID:            groupID,
+		Title:         req.Title,
+		Description:   req.Description,
+		CreatorID:     userIDStr,
+		MemberCount:   1,
+		Privacy:       privacy,
+		CoverImageID:  req.CoverImageID,
+		CoverImageUrl: coverImageUrl,
+		CreatedAt:     now.Format(time.RFC3339),
 	})
 }
 
@@ -154,14 +180,16 @@ func (h *GroupHandler) GetGroupByID(w http.ResponseWriter, r *http.Request) {
 	groupID := r.PathValue("id")
 
 	var g GroupJSON
+	var coverImageId sql.NullString
 	var coverImage sql.NullString
 	var createdAtStr string
 	err := h.db.QueryRowContext(r.Context(), `
-		SELECT id, title, description, creator_id, cover_image_id, created_at,
-		       (SELECT count(*) FROM group_members WHERE group_id = id) as member_count
-		FROM groups
-		WHERE id = ? AND deleted_at IS NULL
-	`, groupID).Scan(&g.ID, &g.Title, &g.Description, &g.CreatorID, &coverImage, &createdAtStr, &g.MemberCount)
+		SELECT g.id, g.title, g.description, g.creator_id, g.privacy, g.cover_image_id, img.image_url, g.created_at,
+		       (SELECT count(*) FROM group_members WHERE group_id = g.id) as member_count
+		FROM groups g
+		LEFT JOIN images img ON g.cover_image_id = img.id
+		WHERE g.id = ? AND g.deleted_at IS NULL
+	`, groupID).Scan(&g.ID, &g.Title, &g.Description, &g.CreatorID, &g.Privacy, &coverImageId, &coverImage, &createdAtStr, &g.MemberCount)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			http.Error(w, "group not found", http.StatusNotFound)
@@ -171,10 +199,36 @@ func (h *GroupHandler) GetGroupByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	g.Privacy = "public"
 	g.CreatedAt = createdAtStr
+	if coverImageId.Valid {
+		g.CoverImageID = coverImageId.String
+	}
 	if coverImage.Valid {
 		g.CoverImageUrl = coverImage.String
+	}
+
+	userIDStr := middleware.GetUserID(r)
+	if userIDStr != "" {
+		var role string
+		err := h.db.QueryRowContext(r.Context(), "SELECT role FROM group_members WHERE group_id = ? AND user_id = ?", groupID, userIDStr).Scan(&role)
+		if err == nil {
+			g.IsMember = true
+		} else if g.CreatorID == userIDStr {
+			g.IsMember = true
+		}
+
+		var status string
+		var inviterId string
+		var inviteeId string
+		err = h.db.QueryRowContext(r.Context(), `
+			SELECT status, inviter_id, invitee_id 
+			FROM group_invitations 
+			WHERE group_id = ? AND invitee_id = ? AND status = 'pending'
+			LIMIT 1
+		`, groupID, userIDStr).Scan(&status, &inviterId, &inviteeId)
+		if err == nil && inviterId == inviteeId {
+			g.JoinRequestStatus = "pending"
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -196,26 +250,43 @@ func (h *GroupHandler) UpdateGroup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "group not found", http.StatusNotFound)
 		return
 	}
-	if creatorID != userIDStr {
+	
+	var role string
+	_ = h.db.QueryRowContext(r.Context(), "SELECT role FROM group_members WHERE group_id = ? AND user_id = ?", groupID, userIDStr).Scan(&role)
+	
+	isAdmin := (creatorID == userIDStr) || (role == "admin")
+	if !isAdmin {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 
 	var req struct {
-		Title       string `json:"title"`
-		Description string `json:"description"`
+		Title        string `json:"title"`
+		Description  string `json:"description"`
+		Privacy      string `json:"privacy"`
+		CoverImageID string `json:"cover_image_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "invalid request payload", http.StatusBadRequest)
 		return
 	}
 
+	privacy := req.Privacy
+	if privacy == "" {
+		privacy = "public"
+	}
+
+	var coverImageID interface{}
+	if req.CoverImageID != "" {
+		coverImageID = req.CoverImageID
+	}
+
 	_, err = h.db.ExecContext(r.Context(), `
-		UPDATE groups SET title = ?, description = ?, updated_at = datetime('now')
+		UPDATE groups SET title = ?, description = ?, privacy = ?, cover_image_id = ?, updated_at = datetime('now')
 		WHERE id = ?
-	`, req.Title, req.Description, groupID)
+	`, req.Title, req.Description, privacy, coverImageID, groupID)
 	if err != nil {
-		http.Error(w, "failed to update group", http.StatusInternalServerError)
+		http.Error(w, "failed to update group: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -262,11 +333,12 @@ func (h *GroupHandler) ListGroups(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := h.db.QueryContext(r.Context(), `
-		SELECT id, title, description, creator_id, cover_image_id, created_at,
-		       (SELECT count(*) FROM group_members WHERE group_id = id) as member_count
-		FROM groups
-		WHERE deleted_at IS NULL AND (title LIKE ? OR description LIKE ?)
-		ORDER BY created_at DESC
+		SELECT g.id, g.title, g.description, g.creator_id, g.privacy, g.cover_image_id, img.image_url, g.created_at,
+		       (SELECT count(*) FROM group_members WHERE group_id = g.id) as member_count
+		FROM groups g
+		LEFT JOIN images img ON g.cover_image_id = img.id
+		WHERE g.deleted_at IS NULL AND (g.title LIKE ? OR g.description LIKE ?)
+		ORDER BY g.created_at DESC
 	`, "%"+searchQuery+"%", "%"+searchQuery+"%")
 	if err != nil {
 		http.Error(w, "database query error: "+err.Error(), http.StatusInternalServerError)
@@ -277,14 +349,17 @@ func (h *GroupHandler) ListGroups(w http.ResponseWriter, r *http.Request) {
 	groups := []GroupJSON{}
 	for rows.Next() {
 		var g GroupJSON
+		var coverImageId sql.NullString
 		var coverImage sql.NullString
 		var createdAtStr string
-		err := rows.Scan(&g.ID, &g.Title, &g.Description, &g.CreatorID, &coverImage, &createdAtStr, &g.MemberCount)
+		err := rows.Scan(&g.ID, &g.Title, &g.Description, &g.CreatorID, &g.Privacy, &coverImageId, &coverImage, &createdAtStr, &g.MemberCount)
 		if err != nil {
 			continue
 		}
-		g.Privacy = "public"
 		g.CreatedAt = createdAtStr
+		if coverImageId.Valid {
+			g.CoverImageID = coverImageId.String
+		}
 		if coverImage.Valid {
 			g.CoverImageUrl = coverImage.String
 		}
@@ -304,15 +379,74 @@ func (h *GroupHandler) JoinGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// First verify group exists
+	// First verify group exists and get privacy
 	var creatorID string
-	err := h.db.QueryRowContext(r.Context(), "SELECT creator_id FROM groups WHERE id = ?", groupID).Scan(&creatorID)
+	var privacy string
+	err := h.db.QueryRowContext(r.Context(), "SELECT creator_id, privacy FROM groups WHERE id = ?", groupID).Scan(&creatorID, &privacy)
 	if err != nil {
 		http.Error(w, "group not found", http.StatusNotFound)
 		return
 	}
 
-	// For simplicity and instant production readiness, add them to members instantly!
+	// If group is private, send join request instead of joining instantly
+	if privacy == "private" {
+		invitationID := uuid.New().String()
+		_, err = h.db.ExecContext(r.Context(), `
+			INSERT INTO group_invitations (id, group_id, inviter_id, invitee_id, status, created_at, updated_at)
+			VALUES (?, ?, ?, ?, 'pending', datetime('now'), datetime('now'))
+		`, invitationID, groupID, userIDStr, userIDStr)
+		if err != nil {
+			http.Error(w, "request already pending or user already invited/member", http.StatusConflict)
+			return
+		}
+
+		// Fetch group title and requester details for notification message
+		var groupTitle string
+		_ = h.db.QueryRowContext(r.Context(), "SELECT title FROM groups WHERE id = ?", groupID).Scan(&groupTitle)
+
+		var firstName, lastName string
+		var nickname *string
+		_ = h.db.QueryRowContext(r.Context(), "SELECT first_name, last_name, nickname FROM users WHERE id = ?", userIDStr).Scan(&firstName, &lastName, &nickname)
+		requesterName := firstName + " " + lastName
+		if nickname != nil && *nickname != "" {
+			requesterName = *nickname
+		}
+
+		notificationID := uuid.New().String()
+		notificationMsg := requesterName + " requested to join your group " + groupTitle
+		_, _ = h.db.ExecContext(r.Context(), `
+			INSERT INTO notifications (id, recipient_id, initiator_id, type, reference_id, message, is_read, created_at)
+			VALUES (?, ?, ?, 'group_join_request', ?, ?, 0, datetime('now'))
+		`, notificationID, creatorID, userIDStr, invitationID, notificationMsg)
+
+		if creatorUUID, err := uuid.Parse(creatorID); err == nil {
+			wsMsg := websocket.WebSocketMessage{
+				Type: "notification",
+				Data: map[string]any{
+					"id":           notificationID,
+					"recipient_id": creatorID,
+					"initiator_id": userIDStr,
+					"type":         "group_join_request",
+					"reference_id": invitationID,
+					"message":      notificationMsg,
+					"is_read":      false,
+					"created_at":   time.Now().UTC().Format(time.RFC3339),
+				},
+			}
+			if payload, err := json.Marshal(wsMsg); err == nil {
+				h.hub.BroadcastToRoom(creatorUUID, payload)
+			}
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{
+			"message": "join request sent successfully",
+			"joined":  false,
+		})
+		return
+	}
+
+	// Public group -> join instantly
 	memberID := uuid.New().String()
 	_, err = h.db.ExecContext(r.Context(), `
 		INSERT INTO group_members (id, group_id, user_id, role, joined_at)
@@ -323,7 +457,10 @@ func (h *GroupHandler) JoinGroup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"message": "successfully joined group"})
+	json.NewEncoder(w).Encode(map[string]any{
+		"message": "successfully joined group",
+		"joined":  true,
+	})
 }
 
 // LeaveGroup removes user from group
@@ -377,14 +514,15 @@ func (h *GroupHandler) ListGroupMembers(w http.ResponseWriter, r *http.Request) 
 	members := []GroupMemberJSON{}
 	for rows.Next() {
 		var m GroupMemberJSON
-		var firstName, lastName, nickname, joinedAtStr string
+		var firstName, lastName, joinedAtStr string
+		var nickname *string
 		err := rows.Scan(&m.ID, &firstName, &lastName, &nickname, &m.Role, &joinedAtStr)
 		if err != nil {
 			continue
 		}
 		name := firstName + " " + lastName
-		if nickname != "" {
-			name = nickname
+		if nickname != nil && *nickname != "" {
+			name = *nickname
 		}
 		m.Name = name
 		m.JoinedAt = joinedAtStr
@@ -398,14 +536,19 @@ func (h *GroupHandler) ListGroupMembers(w http.ResponseWriter, r *http.Request) 
 // GetGroupInvitations returns group invitations
 func (h *GroupHandler) GetGroupInvitations(w http.ResponseWriter, r *http.Request) {
 	groupID := r.PathValue("id")
+	userIDStr := middleware.GetUserID(r)
+	if userIDStr == "" {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
 
 	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT gi.id, gi.status, gi.created_at,
 		       u.id, u.first_name, u.last_name, u.nickname
 		FROM group_invitations gi
 		JOIN users u ON gi.inviter_id = u.id
-		WHERE gi.group_id = ? AND gi.status = 'pending'
-	`, groupID)
+		WHERE gi.group_id = ? AND gi.status = 'pending' AND gi.invitee_id = ? AND gi.invitee_id != gi.inviter_id
+	`, groupID, userIDStr)
 	if err != nil {
 		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -416,14 +559,15 @@ func (h *GroupHandler) GetGroupInvitations(w http.ResponseWriter, r *http.Reques
 	for rows.Next() {
 		var inv GroupInvitationJSON
 		var u InvitationUser
-		var firstName, lastName, nickname, createdAtStr string
+		var firstName, lastName, createdAtStr string
+		var nickname *string
 		err := rows.Scan(&inv.ID, &inv.Status, &createdAtStr, &u.ID, &firstName, &lastName, &nickname)
 		if err != nil {
 			continue
 		}
 		name := firstName + " " + lastName
-		if nickname != "" {
-			name = nickname
+		if nickname != nil && *nickname != "" {
+			name = *nickname
 		}
 		u.Name = name
 		inv.Inviter = &u
@@ -435,12 +579,33 @@ func (h *GroupHandler) GetGroupInvitations(w http.ResponseWriter, r *http.Reques
 	json.NewEncoder(w).Encode(invites)
 }
 
-// CreateGroupInvitation creates a group invitation
+// CreateGroupInvitation creates a group invitation (or adds directly if admin/creator)
 func (h *GroupHandler) CreateGroupInvitation(w http.ResponseWriter, r *http.Request) {
 	groupID := r.PathValue("id")
 	userIDStr := middleware.GetUserID(r)
 	if userIDStr == "" {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	// Verify membership (or creator check)
+	var role string
+	var creatorID string
+	err := h.db.QueryRowContext(r.Context(), `
+		SELECT creator_id FROM groups WHERE id = ?
+	`, groupID).Scan(&creatorID)
+	if err != nil {
+		http.Error(w, "group not found", http.StatusNotFound)
+		return
+	}
+
+	_ = h.db.QueryRowContext(r.Context(), `
+		SELECT role FROM group_members WHERE group_id = ? AND user_id = ?
+	`, groupID, userIDStr).Scan(&role)
+
+	isMember := (creatorID == userIDStr) || (role != "")
+	if !isMember {
+		http.Error(w, "forbidden: only group members can invite others", http.StatusForbidden)
 		return
 	}
 
@@ -453,13 +618,51 @@ func (h *GroupHandler) CreateGroupInvitation(w http.ResponseWriter, r *http.Requ
 	}
 
 	invitationID := uuid.New().String()
-	_, err := h.db.ExecContext(r.Context(), `
+	_, err = h.db.ExecContext(r.Context(), `
 		INSERT INTO group_invitations (id, group_id, inviter_id, invitee_id, status, created_at, updated_at)
 		VALUES (?, ?, ?, ?, 'pending', datetime('now'), datetime('now'))
 	`, invitationID, groupID, userIDStr, req.InviteeID)
 	if err != nil {
 		http.Error(w, "failed to invite: "+err.Error(), http.StatusInternalServerError)
 		return
+	}
+
+	// Fetch group title and inviter details for notification message
+	var groupTitle string
+	_ = h.db.QueryRowContext(r.Context(), "SELECT title FROM groups WHERE id = ?", groupID).Scan(&groupTitle)
+
+	var firstName, lastName string
+	var nickname *string
+	_ = h.db.QueryRowContext(r.Context(), "SELECT first_name, last_name, nickname FROM users WHERE id = ?", userIDStr).Scan(&firstName, &lastName, &nickname)
+	inviterName := firstName + " " + lastName
+	if nickname != nil && *nickname != "" {
+		inviterName = *nickname
+	}
+
+	notificationID := uuid.New().String()
+	notificationMsg := inviterName + " invited you to join the group " + groupTitle
+	_, _ = h.db.ExecContext(r.Context(), `
+		INSERT INTO notifications (id, recipient_id, initiator_id, type, reference_id, message, is_read, created_at)
+		VALUES (?, ?, ?, 'group_invitation', ?, ?, 0, datetime('now'))
+	`, notificationID, req.InviteeID, userIDStr, invitationID, notificationMsg)
+
+	if recipientUUID, err := uuid.Parse(req.InviteeID); err == nil {
+		wsMsg := websocket.WebSocketMessage{
+			Type: "notification",
+			Data: map[string]any{
+				"id":           notificationID,
+				"recipient_id": req.InviteeID,
+				"initiator_id": userIDStr,
+				"type":         "group_invitation",
+				"reference_id": invitationID,
+				"message":      notificationMsg,
+				"is_read":      false,
+				"created_at":   time.Now().UTC().Format(time.RFC3339),
+			},
+		}
+		if payload, err := json.Marshal(wsMsg); err == nil {
+			h.hub.BroadcastToRoom(recipientUUID, payload)
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -474,6 +677,14 @@ func (h *GroupHandler) RespondToInvitation(w http.ResponseWriter, r *http.Reques
 	if userIDStr == "" {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
+	}
+
+	if groupID == "any" {
+		err := h.db.QueryRowContext(r.Context(), "SELECT group_id FROM group_invitations WHERE id = ?", invitationID).Scan(&groupID)
+		if err != nil {
+			http.Error(w, "invitation not found", http.StatusNotFound)
+			return
+		}
 	}
 
 	var req struct {
@@ -528,13 +739,30 @@ func (h *GroupHandler) RespondToInvitation(w http.ResponseWriter, r *http.Reques
 // GetGroupJoinRequests gets group join requests
 func (h *GroupHandler) GetGroupJoinRequests(w http.ResponseWriter, r *http.Request) {
 	groupID := r.PathValue("id")
+	userIDStr := middleware.GetUserID(r)
+	if userIDStr == "" {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	// Verify they are the creator of the group
+	var creatorID string
+	err := h.db.QueryRowContext(r.Context(), "SELECT creator_id FROM groups WHERE id = ?", groupID).Scan(&creatorID)
+	if err != nil {
+		http.Error(w, "group not found", http.StatusNotFound)
+		return
+	}
+	if creatorID != userIDStr {
+		http.Error(w, "forbidden: only creator can view join requests", http.StatusForbidden)
+		return
+	}
 
 	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT gi.id, gi.status, gi.created_at,
 		       u.id, u.first_name, u.last_name, u.nickname
 		FROM group_invitations gi
-		JOIN users u ON gi.inviter_id = u.id
-		WHERE gi.group_id = ? AND gi.status = 'pending' AND gi.invitee_id != gi.inviter_id
+		JOIN users u ON gi.invitee_id = u.id
+		WHERE gi.group_id = ? AND gi.status = 'pending' AND gi.invitee_id = gi.inviter_id
 	`, groupID)
 	if err != nil {
 		http.Error(w, "database query error: "+err.Error(), http.StatusInternalServerError)
@@ -546,14 +774,15 @@ func (h *GroupHandler) GetGroupJoinRequests(w http.ResponseWriter, r *http.Reque
 	for rows.Next() {
 		var req GroupInvitationJSON
 		var u InvitationUser
-		var firstName, lastName, nickname, createdAtStr string
+		var firstName, lastName, createdAtStr string
+		var nickname *string
 		err := rows.Scan(&req.ID, &req.Status, &createdAtStr, &u.ID, &firstName, &lastName, &nickname)
 		if err != nil {
 			continue
 		}
 		name := firstName + " " + lastName
-		if nickname != "" {
-			name = nickname
+		if nickname != nil && *nickname != "" {
+			name = *nickname
 		}
 		u.Name = name
 		req.User = &u
@@ -569,6 +798,31 @@ func (h *GroupHandler) GetGroupJoinRequests(w http.ResponseWriter, r *http.Reque
 func (h *GroupHandler) RespondToJoinRequest(w http.ResponseWriter, r *http.Request) {
 	groupID := r.PathValue("id")
 	requestID := r.PathValue("requestId")
+	userIDStr := middleware.GetUserID(r)
+	if userIDStr == "" {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	if groupID == "any" {
+		err := h.db.QueryRowContext(r.Context(), "SELECT group_id FROM group_invitations WHERE id = ?", requestID).Scan(&groupID)
+		if err != nil {
+			http.Error(w, "join request not found", http.StatusNotFound)
+			return
+		}
+	}
+
+	// Verify they are the creator of the group
+	var creatorID string
+	err := h.db.QueryRowContext(r.Context(), "SELECT creator_id FROM groups WHERE id = ?", groupID).Scan(&creatorID)
+	if err != nil {
+		http.Error(w, "group not found", http.StatusNotFound)
+		return
+	}
+	if creatorID != userIDStr {
+		http.Error(w, "forbidden: only creator can respond to join requests", http.StatusForbidden)
+		return
+	}
 
 	var req struct {
 		Approve bool `json:"approve"`
@@ -580,7 +834,7 @@ func (h *GroupHandler) RespondToJoinRequest(w http.ResponseWriter, r *http.Reque
 
 	// Fetch join request details
 	var inviterID string
-	err := h.db.QueryRowContext(r.Context(), `
+	err = h.db.QueryRowContext(r.Context(), `
 		SELECT inviter_id FROM group_invitations WHERE id = ? AND group_id = ?
 	`, requestID, groupID).Scan(&inviterID)
 	if err != nil {
@@ -632,6 +886,21 @@ func (h *GroupHandler) RespondToJoinRequest(w http.ResponseWriter, r *http.Reque
 // GetGroupPosts returns group discussions with comments
 func (h *GroupHandler) GetGroupPosts(w http.ResponseWriter, r *http.Request) {
 	groupID := r.PathValue("id")
+	userIDStr := middleware.GetUserID(r)
+	if userIDStr == "" {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	// Verify membership
+	var isMember bool
+	err := h.db.QueryRowContext(r.Context(), `
+		SELECT EXISTS(SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?)
+	`, groupID, userIDStr).Scan(&isMember)
+	if err != nil || !isMember {
+		http.Error(w, "forbidden: you are not a member of this group", http.StatusForbidden)
+		return
+	}
 
 	rows, err := h.db.QueryContext(r.Context(), `
 		SELECT p.id, p.content, p.created_at,
@@ -651,15 +920,16 @@ func (h *GroupHandler) GetGroupPosts(w http.ResponseWriter, r *http.Request) {
 	posts := []GroupPostJSON{}
 	for rows.Next() {
 		var p GroupPostJSON
-		var firstName, lastName, nickname, createdAtStr string
+		var firstName, lastName, createdAtStr string
+		var nickname *string
 		err := rows.Scan(&p.ID, &p.Content, &createdAtStr, &firstName, &lastName, &nickname, &p.Likes)
 		if err != nil {
 			continue
 		}
 
 		name := firstName + " " + lastName
-		if nickname != "" {
-			name = nickname
+		if nickname != nil && *nickname != "" {
+			name = *nickname
 		}
 		p.Author = &GroupAuthor{Name: name}
 		p.CreatedAt = createdAtStr
@@ -676,11 +946,12 @@ func (h *GroupHandler) GetGroupPosts(w http.ResponseWriter, r *http.Request) {
 		if cerr == nil {
 			for crows.Next() {
 				var comment GroupComment
-				var cf, cl, cn string
+				var cf, cl string
+				var cn *string
 				if err := crows.Scan(&comment.ID, &comment.Content, &cf, &cl, &cn); err == nil {
 					cName := cf + " " + cl
-					if cn != "" {
-						cName = cn
+					if cn != nil && *cn != "" {
+						cName = *cn
 					}
 					comment.Author = &GroupAuthor{Name: cName}
 					p.Comments = append(p.Comments, comment)
@@ -705,6 +976,16 @@ func (h *GroupHandler) CreateGroupPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Verify membership
+	var isMember bool
+	err := h.db.QueryRowContext(r.Context(), `
+		SELECT EXISTS(SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?)
+	`, groupID, userIDStr).Scan(&isMember)
+	if err != nil || !isMember {
+		http.Error(w, "forbidden: you are not a member of this group", http.StatusForbidden)
+		return
+	}
+
 	var req struct {
 		Content string `json:"content"`
 	}
@@ -716,7 +997,7 @@ func (h *GroupHandler) CreateGroupPost(w http.ResponseWriter, r *http.Request) {
 	postID := uuid.New().String()
 	now := time.Now().UTC()
 
-	_, err := h.db.ExecContext(r.Context(), `
+	_, err = h.db.ExecContext(r.Context(), `
 		INSERT INTO posts (id, author_id, content, privacy_setting, group_id, created_at, updated_at)
 		VALUES (?, ?, ?, 'private', ?, ?, ?)
 	`, postID, userIDStr, req.Content, groupID, now, now)
@@ -726,4 +1007,230 @@ func (h *GroupHandler) CreateGroupPost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusCreated)
+}
+
+// GetGroupMessages returns the group message history
+func (h *GroupHandler) GetGroupMessages(w http.ResponseWriter, r *http.Request) {
+	groupID := r.PathValue("id")
+	userIDStr := middleware.GetUserID(r)
+	if userIDStr == "" {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	// Verify membership
+	var isMember bool
+	err := h.db.QueryRowContext(r.Context(), `
+		SELECT EXISTS(SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?)
+	`, groupID, userIDStr).Scan(&isMember)
+	if err != nil || !isMember {
+		http.Error(w, "forbidden: you are not a member of this group", http.StatusForbidden)
+		return
+	}
+
+	// Update last_read_at
+	_, _ = h.db.ExecContext(r.Context(), `
+		UPDATE group_members
+		SET last_read_at = datetime('now')
+		WHERE group_id = ? AND user_id = ?
+	`, groupID, userIDStr)
+
+	rows, err := h.db.QueryContext(r.Context(), `
+		SELECT gm.id, gm.sender_id, gm.content, gm.created_at, u.first_name, u.last_name, u.nickname
+		FROM group_messages gm
+		JOIN users u ON gm.sender_id = u.id
+		WHERE gm.group_id = ?
+		ORDER BY gm.created_at ASC
+	`, groupID)
+	if err != nil {
+		http.Error(w, "database query error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+
+	type GroupMessageResponse struct {
+		ID         string `json:"id"`
+		SenderID   string `json:"sender_id"`
+		SenderName string `json:"sender_name"`
+		GroupID    string `json:"group_id"`
+		Content    string `json:"content"`
+		Text       string `json:"text"`
+		Self       bool   `json:"self"`
+		CreatedAt  string `json:"createdAt"`
+	}
+
+	messages := []GroupMessageResponse{}
+	for rows.Next() {
+		var msg GroupMessageResponse
+		var firstName, lastName string
+		var nickname *string
+		var createdAt time.Time
+
+		err := rows.Scan(&msg.ID, &msg.SenderID, &msg.Content, &createdAt, &firstName, &lastName, &nickname)
+		if err != nil {
+			continue
+		}
+
+		name := firstName + " " + lastName
+		if nickname != nil && *nickname != "" {
+			name = *nickname
+		}
+
+		msg.SenderName = name
+		msg.GroupID = groupID
+		msg.Text = msg.Content
+		msg.Self = (msg.SenderID == userIDStr)
+		msg.CreatedAt = createdAt.Format(time.RFC3339)
+		messages = append(messages, msg)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(messages)
+}
+
+// SendGroupMessage saves a group message and broadcasts it via WebSocket
+func (h *GroupHandler) SendGroupMessage(w http.ResponseWriter, r *http.Request) {
+	groupID := r.PathValue("id")
+	userIDStr := middleware.GetUserID(r)
+	if userIDStr == "" {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	// Verify membership
+	var isMember bool
+	err := h.db.QueryRowContext(r.Context(), `
+		SELECT EXISTS(SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?)
+	`, groupID, userIDStr).Scan(&isMember)
+	if err != nil || !isMember {
+		http.Error(w, "forbidden: you are not a member of this group", http.StatusForbidden)
+		return
+	}
+
+	var req struct {
+		Content string `json:"content"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Content == "" {
+		http.Error(w, "invalid request content", http.StatusBadRequest)
+		return
+	}
+
+	msgID := uuid.New().String()
+	now := time.Now().UTC()
+
+	_, err = h.db.ExecContext(r.Context(), `
+		INSERT INTO group_messages (id, group_id, sender_id, content, created_at)
+		VALUES (?, ?, ?, ?, ?)
+	`, msgID, groupID, userIDStr, req.Content, now)
+	if err != nil {
+		http.Error(w, "failed to save message: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	// Update last_read_at for sender
+	_, _ = h.db.ExecContext(r.Context(), `
+		UPDATE group_members
+		SET last_read_at = ?
+		WHERE group_id = ? AND user_id = ?
+	`, now, groupID, userIDStr)
+
+	// Fetch sender details
+	var firstName, lastName string
+	var nickname *string
+	_ = h.db.QueryRowContext(r.Context(), `
+		SELECT first_name, last_name, nickname FROM users WHERE id = ?
+	`, userIDStr).Scan(&firstName, &lastName, &nickname)
+
+	name := firstName + " " + lastName
+	if nickname != nil && *nickname != "" {
+		name = *nickname
+	}
+
+	type GroupMessageResponse struct {
+		ID         string `json:"id"`
+		SenderID   string `json:"sender_id"`
+		SenderName string `json:"sender_name"`
+		GroupID    string `json:"group_id"`
+		Content    string `json:"content"`
+		Text       string `json:"text"`
+		Self       bool   `json:"self"`
+		CreatedAt  string `json:"createdAt"`
+	}
+
+	msgRes := GroupMessageResponse{
+		ID:         msgID,
+		SenderID:   userIDStr,
+		SenderName: name,
+		GroupID:    groupID,
+		Content:    req.Content,
+		Text:       req.Content,
+		CreatedAt:  now.Format(time.RFC3339),
+	}
+
+	// Broadcast via WebSocket to group room
+	if h.hub != nil {
+		groupUUID, err := uuid.Parse(groupID)
+		if err == nil {
+			msgResOther := msgRes
+			msgResOther.Self = false
+			payloadOther, _ := json.Marshal(map[string]interface{}{
+				"type":     "group_message",
+				"group_id": groupID,
+				"message":  msgResOther,
+			})
+			h.hub.BroadcastToRoom(groupUUID, payloadOther)
+		}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(msgRes)
+}
+
+// GetJoinedGroups returns groups the current user has joined
+func (h *GroupHandler) GetJoinedGroups(w http.ResponseWriter, r *http.Request) {
+	userIDStr := middleware.GetUserID(r)
+	if userIDStr == "" {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	rows, err := h.db.QueryContext(r.Context(), `
+		SELECT g.id, g.title, g.description, g.creator_id, g.privacy, g.cover_image_id, img.image_url, g.created_at,
+		       (SELECT count(*) FROM group_members WHERE group_id = g.id) as member_count,
+		       (SELECT count(*) FROM group_messages WHERE group_id = g.id AND sender_id != ? AND created_at > gm.last_read_at) as unread_count
+		FROM groups g
+		JOIN group_members gm ON g.id = gm.group_id
+		LEFT JOIN images img ON g.cover_image_id = img.id
+		WHERE gm.user_id = ? AND g.deleted_at IS NULL
+		ORDER BY gm.joined_at DESC
+	`, userIDStr, userIDStr)
+	if err != nil {
+		http.Error(w, "database query error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+
+	groups := []GroupJSON{}
+	for rows.Next() {
+		var g GroupJSON
+		var coverImageId sql.NullString
+		var coverImage sql.NullString
+		var createdAtStr string
+		err := rows.Scan(&g.ID, &g.Title, &g.Description, &g.CreatorID, &g.Privacy, &coverImageId, &coverImage, &createdAtStr, &g.MemberCount, &g.UnreadCount)
+		if err != nil {
+			continue
+		}
+		g.CreatedAt = createdAtStr
+		if coverImageId.Valid {
+			g.CoverImageID = coverImageId.String
+		}
+		if coverImage.Valid {
+			g.CoverImageUrl = coverImage.String
+		}
+		groups = append(groups, g)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(groups)
 }

@@ -59,6 +59,12 @@ func ServeWS(
 
 	client := NewClient(hub, conn, userID)
 
+	// Automatically subscribe to their own personal room (for private messages/notifications)
+	if userID != uuid.Nil {
+		hub.Register(client, userID)
+		client.rooms[userID] = true
+	}
+
 	go client.WritePump()
 	go client.ReadPump()
 }
@@ -103,6 +109,18 @@ func (c *Client) ReadPump() {
 		if err := json.Unmarshal(data, &msg); err != nil {
 			log.Printf("invalid websocket payload: %v", err)
 			continue
+		}
+
+		// Fallback check if group_id is wrapped inside a payload field
+		if msg.GroupID == uuid.Nil {
+			var raw struct {
+				Payload struct {
+					GroupID uuid.UUID `json:"group_id"`
+				} `json:"payload"`
+			}
+			if err := json.Unmarshal(data, &raw); err == nil && raw.Payload.GroupID != uuid.Nil {
+				msg.GroupID = raw.Payload.GroupID
+			}
 		}
 
 		switch msg.Type {
