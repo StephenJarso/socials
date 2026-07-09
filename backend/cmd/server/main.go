@@ -45,13 +45,14 @@ func main() {
 
 	// Initialize user & follow services
 	userService := services.NewUserService(sqliteConn)
-	followService := services.NewFollowService(sqliteConn)
 	groupService := services.NewGroupService(sqliteConn)
-	notificationService := services.NewNotificationService(sqliteConn)
 
 	// Initialize WebSocket hub
 	hub := websocket.NewHub()
 	go hub.Run()
+
+	notificationService := services.NewNotificationService(sqliteConn, hub)
+	followService := services.NewFollowService(sqliteConn, notificationService)
 
 	// Initialize post and comment services
 	postService := services.NewPostService(
@@ -61,6 +62,7 @@ func main() {
 		nil, // imageRepo - not used in current implementation
 		groupService,
 		hub,
+		notificationService,
 	)
 	commentService := services.NewCommentService(
 		commentRepo,
@@ -68,6 +70,7 @@ func main() {
 		userService,
 		postRepo,
 		hub,
+		notificationService,
 	)
 
 	// Initialize event service
@@ -260,6 +263,7 @@ func main() {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		}
 	})))
+	mux.Handle("/api/notifications/unread", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.GetUnreadCountHandler(notificationService))))
 	mux.Handle("/api/notifications/read", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.MarkNotificationReadHandler(notificationService))))
 	mux.Handle("/api/notifications/read-all", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.MarkAllNotificationsReadHandler(notificationService))))
 
