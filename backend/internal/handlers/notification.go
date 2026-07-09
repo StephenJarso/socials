@@ -127,3 +127,26 @@ func MarkAllNotificationsReadHandler(svc *services.NotificationService) http.Han
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
+
+// GetUnreadCountHandler returns the count of unread notifications for the authenticated user
+func GetUnreadCountHandler(svc *services.NotificationService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		uidStr := middleware.GetUserID(r)
+		if uidStr == "" {
+			http.Error(w, "unauthenticated", http.StatusUnauthorized)
+			return
+		}
+		userID, err := uuid.Parse(uidStr)
+		if err != nil {
+			http.Error(w, "invalid user", http.StatusBadRequest)
+			return
+		}
+		count, err := svc.CountUnread(r.Context(), userID)
+		if err != nil {
+			http.Error(w, "failed to count unread notifications", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]int{"count": count})
+	}
+}
