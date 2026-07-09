@@ -11,6 +11,7 @@ import (
 	"backend/internal/middleware"
 	"backend/internal/models"
 	"backend/internal/services"
+	"backend/internal/websocket"
 
 	"github.com/google/uuid"
 )
@@ -19,13 +20,15 @@ import (
 type EventHandler struct {
 	eventService *services.EventService
 	db           *sql.DB
+	hub          *websocket.Hub
 }
 
 // NewEventHandler creates a new event handler
-func NewEventHandler(eventService *services.EventService, db *sql.DB) *EventHandler {
+func NewEventHandler(eventService *services.EventService, db *sql.DB, hub *websocket.Hub) *EventHandler {
 	return &EventHandler{
 		eventService: eventService,
 		db:           db,
+		hub:          hub,
 	}
 }
 
@@ -133,6 +136,27 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 					INSERT INTO notifications (id, recipient_id, initiator_id, type, reference_id, message, is_read, created_at)
 					VALUES (?, ?, ?, 'event_created', ?, ?, 0, datetime('now'))
 				`, notificationID, memberID, userIDStr, groupID.String(), notificationMsg)
+
+				if h.hub != nil {
+					if memberUUID, err := uuid.Parse(memberID); err == nil {
+						wsMsg := websocket.WebSocketMessage{
+							Type: "notification",
+							Data: map[string]any{
+								"id":           notificationID,
+								"recipient_id": memberID,
+								"initiator_id": userIDStr,
+								"type":         "event_created",
+								"reference_id": groupID.String(),
+								"message":      notificationMsg,
+								"is_read":      false,
+								"created_at":   time.Now().UTC().Format(time.RFC3339),
+							},
+						}
+						if payload, err := json.Marshal(wsMsg); err == nil {
+							h.hub.BroadcastToRoom(memberUUID, payload)
+						}
+					}
+				}
 			}
 		}
 	}
