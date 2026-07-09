@@ -495,10 +495,11 @@ func DiscoverUsersHandler(db *sql.DB, followSvc *services.FollowService) http.Ha
 		query := q.Get("query")
 
 		rows, err := db.QueryContext(r.Context(), `
-			SELECT id, first_name, last_name, nickname, email, about_me, is_public
-			FROM users
-			WHERE (first_name LIKE ? OR last_name LIKE ? OR nickname LIKE ? OR email LIKE ?)
-			  AND id != ?
+			SELECT u.id, u.first_name, u.last_name, u.nickname, u.email, u.about_me, u.is_public, img.image_url
+			FROM users u
+			LEFT JOIN images img ON u.avatar_image_id = img.id
+			WHERE (u.first_name LIKE ? OR u.last_name LIKE ? OR u.nickname LIKE ? OR u.email LIKE ?)
+			  AND u.id != ?
 			LIMIT 100
 		`, "%"+query+"%", "%"+query+"%", "%"+query+"%", "%"+query+"%", actorStr)
 		if err != nil {
@@ -511,6 +512,7 @@ func DiscoverUsersHandler(db *sql.DB, followSvc *services.FollowService) http.Ha
 			ID             string `json:"id"`
 			Username       string `json:"username"`
 			FullName       string `json:"fullName"`
+			AvatarURL      string `json:"avatarUrl"`
 			IsFollowing    bool   `json:"isFollowing"`
 			IsRequested    bool   `json:"isRequested"`
 			IsPrivate      bool   `json:"isPrivate"`
@@ -521,9 +523,9 @@ func DiscoverUsersHandler(db *sql.DB, followSvc *services.FollowService) http.Ha
 
 		users := []DiscoverUserResponse{}
 		for rows.Next() {
-			var id, firstName, lastName, nickname, email, aboutMe sql.NullString
+			var id, firstName, lastName, nickname, email, aboutMe, avatarURL sql.NullString
 			var isPublic int
-			if err := rows.Scan(&id, &firstName, &lastName, &nickname, &email, &aboutMe, &isPublic); err != nil {
+			if err := rows.Scan(&id, &firstName, &lastName, &nickname, &email, &aboutMe, &isPublic, &avatarURL); err != nil {
 				continue
 			}
 
@@ -559,6 +561,7 @@ func DiscoverUsersHandler(db *sql.DB, followSvc *services.FollowService) http.Ha
 				ID:             id.String,
 				Username:       username,
 				FullName:       firstName.String + " " + lastName.String,
+				AvatarURL:      avatarURL.String,
 				IsFollowing:    isFollower,
 				IsRequested:    isReq,
 				IsPrivate:      isPriv,

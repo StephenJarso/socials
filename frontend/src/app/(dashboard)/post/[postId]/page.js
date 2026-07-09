@@ -7,10 +7,12 @@ import CommentList from '@/components/features/posts/CommentList'
 import { getPost, getComments, createComment, uploadImage, getCurrentUser } from '@/lib/apiClient'
 import { getTokenFromCookie } from '@/lib/utils'
 import Avatar from '@/components/ui/Avatar'
+import { useAuth } from '@/hooks/useAuth'
 
 const COMMENTS_PER_PAGE = 20
 
 export default function PostDetailPage() {
+  const { user } = useAuth()
   const { postId } = useParams()
   const router = useRouter()
   const [post, setPost] = useState(null)
@@ -176,7 +178,11 @@ export default function PostDetailPage() {
           <h3 className="mb-3 text-sm font-semibold text-gray-900">Leave a comment</h3>
           <form onSubmit={handleCommentSubmit}>
             <div className="flex gap-3">
-              <Avatar src={null} alt="You" fallback="U" size="md" />
+              <Avatar
+                src={user?.avatar_url}
+                name={[user?.first_name, user?.last_name].filter(Boolean).join(' ').trim() || user?.username || user?.nickname || 'You'}
+                size="md"
+              />
               <div className="flex-1">
                 <textarea
                   value={commentText}

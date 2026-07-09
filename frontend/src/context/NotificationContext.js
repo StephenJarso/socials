@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import useWebSocket from '@/hooks/useWebSocket'
+import { useAuth } from '@/hooks/useAuth'
 import {
   getNotifications,
   getUnreadNotificationCount,
@@ -47,6 +48,7 @@ function normalizeNotification(n) {
 }
 
 export function NotificationProvider({ children }) {
+  const { isAuthenticated } = useAuth()
   const [notifications, setNotifications] = useState([])
   const [unreadCount, setUnreadCount] = useState(0)
 
@@ -68,6 +70,13 @@ export function NotificationProvider({ children }) {
       console.error('Failed to sync notification updates:', error)
     }
   }, [])
+
+  // Initial fetch on mount / when isAuthenticated changes to true
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchNotifications()
+    }
+  }, [isAuthenticated, fetchNotifications])
 
   // Single subscription to the shared WebSocket, filtered to "notification"
   // frames. This hook is called exactly once at the top level — calling it

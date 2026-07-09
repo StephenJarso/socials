@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useNotifications } from '@/context/NotificationContext'
 import { useAuth } from '@/hooks/useAuth'
+import Avatar from '@/components/ui/Avatar'
 import NotificationDropdown from '../features/notifications/NotificationDropdown'
 import useWebSocket from '@/hooks/useWebSocket'
 import { getUnreadMessageCounts } from '@/lib/apiClient'
@@ -186,9 +187,13 @@ export default function Navbar() {
               }}
               className="flex items-center gap-1 focus:outline-none"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white shadow-inner select-none">
-                {user?.username?.[0]?.toUpperCase() || 'JD'}
-              </div>
+              <Avatar
+                src={user?.avatar_url}
+                name={user?.username}
+                fallback={user?.username?.[0]?.toUpperCase() || 'JD'}
+                size="sm"
+                className="shadow-inner select-none"
+              />
             </button>
 
             {isProfileOpen && (

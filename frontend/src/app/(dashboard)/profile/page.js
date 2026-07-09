@@ -360,6 +360,7 @@ export default function MyProfilePage() {
           <div className="relative -mt-16 sm:-mt-20">
             <Avatar
               src={profile.avatarUrl}
+              name={profile.fullName || profile.username}
               alt={profile.username}
               fallback={profile.username[0]?.toUpperCase()}
               size="xl"
@@ -560,7 +561,7 @@ export default function MyProfilePage() {
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Profile Image</label>
                   <div className="mt-2 flex items-center gap-3">
-                    <Avatar src={avatarPreview} fallback={profile.username[0]?.toUpperCase()} size="md" />
+                    <Avatar src={avatarPreview} name={profile.fullName || profile.username} fallback={profile.username[0]?.toUpperCase()} size="md" />
                     <label className="cursor-pointer rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 transition">
                       Change
                       <input

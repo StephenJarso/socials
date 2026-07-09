@@ -11,7 +11,7 @@ import {
 } from '@/lib/apiClient'
 
 export default function NotificationsPage() {
-  const { notifications, markAsRead, refresh } = useNotifications()
+  const { notifications, markAsRead, markAllAsRead, refresh } = useNotifications()
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -75,7 +75,17 @@ export default function NotificationsPage() {
 
   return (
     <div className="p-6">
-      <h2 className="mb-4 text-lg font-semibold">Notifications</h2>
+      <div className="mb-4 flex items-center justify-between">
+        <h2 className="text-lg font-semibold">Notifications</h2>
+        {notifications.some((n) => !n.read) && (
+          <button
+            onClick={markAllAsRead}
+            className="text-xs font-semibold text-blue-600 transition hover:text-blue-700"
+          >
+            Mark all as read
+          </button>
+        )}
+      </div>
       <div className="rounded-lg bg-white shadow">
         {notifications.length === 0 && (
           <p className="p-6 text-center text-sm text-gray-500">No notifications yet.</p>

@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useState, useEffect, useCallback } from 'react'
-import { getCurrentUser, login as loginRequest, logout as logoutRequest } from '@/lib/apiClient'
+import { getCurrentUser, getUserProfile, login as loginRequest, logout as logoutRequest } from '@/lib/apiClient'
 
 // The backend sets an httpOnly session cookie on login (see docs/api.md:
 // POST /api/auth/login, POST /api/auth/logout). Because it's httpOnly, this
@@ -25,6 +25,18 @@ export const AuthProvider = ({ children }) => {
   const refreshUser = useCallback(async () => {
     try {
       const currentUser = await getCurrentUser()
+      if (currentUser && currentUser.id) {
+        try {
+          const profile = await getUserProfile(currentUser.id)
+          const merged = { ...currentUser, ...profile }
+          setUser(merged)
+          return merged
+        } catch (e) {
+          console.error('Failed to load user profile in refreshUser:', e)
+          setUser(currentUser)
+          return currentUser
+        }
+      }
       setUser(currentUser)
       return currentUser
     } catch {
@@ -38,7 +50,18 @@ export const AuthProvider = ({ children }) => {
     async function init() {
       try {
         const currentUser = await getCurrentUser()
-        if (mounted) setUser(currentUser)
+        if (currentUser && currentUser.id) {
+          try {
+            const profile = await getUserProfile(currentUser.id)
+            const merged = { ...currentUser, ...profile }
+            if (mounted) setUser(merged)
+          } catch (e) {
+            console.error('Failed to load user profile in init:', e)
+            if (mounted) setUser(currentUser)
+          }
+        } else {
+          if (mounted) setUser(null)
+        }
       } catch {
         if (mounted) setUser(null)
       } finally {

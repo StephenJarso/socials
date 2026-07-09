@@ -11,11 +11,11 @@ export default function RootLayout({ children }) {
     <html lang="en">
       <body className="font-sans antialiased">
         <AuthProvider>
-          <NotificationProvider>
-            <WebSocketProvider>
+          <WebSocketProvider>
+            <NotificationProvider>
               {children}
-            </WebSocketProvider>
-          </NotificationProvider>
+            </NotificationProvider>
+          </WebSocketProvider>
         </AuthProvider>
       </body>
     </html>

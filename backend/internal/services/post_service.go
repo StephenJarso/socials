@@ -153,20 +153,7 @@ func (s *postService) CreatePost(ctx context.Context, userID uuid.UUID, req Crea
 	})
 
 	// Build response
-	resp := &models.PostResponse{
-		ID:            post.ID.String(),
-		AuthorID:      post.UserID.String(),
-		CreatedAt:     post.CreatedAt.Format(time.RFC3339),
-		Content:       post.Content,
-		Privacy:       req.PrivacyLevel,
-		LikesCount:    0,
-		CommentsCount: 0,
-	}
-	if post.ImagePath != nil {
-		resp.ImageUrl = *post.ImagePath
-	}
-
-	return resp, nil
+	return s.enrichPost(ctx, *post, userID)
 }
 
 // GetPost retrieves a single post with visibility checks and enrichment

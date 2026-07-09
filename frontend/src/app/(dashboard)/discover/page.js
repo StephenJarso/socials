@@ -151,7 +151,8 @@ export default function DiscoverPage() {
               >
                 <div className="flex flex-col items-center text-center">
                   <Avatar
-                    src={null}
+                    src={user.avatarUrl}
+                    name={user.fullName}
                     alt={user.fullName}
                     fallback={user.fullName[0]}
                     size="xl"

@@ -289,6 +289,7 @@ export default function ProfilePage() {
           <div className="relative -mt-16 sm:-mt-20">
             <Avatar
               src={profileUser.avatar_url}
+              name={displayName || username}
               alt={username}
               fallback={username[0]?.toUpperCase()}
               size="xl"
