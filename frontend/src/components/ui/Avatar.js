@@ -15,7 +15,7 @@ function initialsFromName(name) {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
 }
 
-export default function Avatar({ src, name, size = 'md', className = '', ...props }) {
+export default function Avatar({ src, name, size = 'md', className = '', fallback, ...props }) {
   const sizeClass = SIZE_CLASSES[size] || SIZE_CLASSES.md
 
   if (src) {
@@ -29,13 +29,15 @@ export default function Avatar({ src, name, size = 'md', className = '', ...prop
     )
   }
 
+  const initials = name ? initialsFromName(name) : (fallback || '?')
+
   return (
     <div
       className={`${sizeClass} flex flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-blue-500 to-indigo-600 font-bold uppercase text-white ${className}`}
       aria-label={name || 'User avatar'}
       {...props}
     >
-      {initialsFromName(name)}
+      {initials}
     </div>
   )
 }
