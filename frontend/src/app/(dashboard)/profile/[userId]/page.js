@@ -115,6 +115,7 @@ export default function ProfilePage() {
           followersCount: userPayload.followersCount ?? userPayload.followers_count ?? 0,
           followingCount: userPayload.followingCount ?? userPayload.following_count ?? 0,
           isFollowing: userPayload.isFollowing ?? userPayload.is_following ?? false,
+          isFollower: userPayload.isFollower ?? userPayload.is_follower ?? false,
           isRequested: userPayload.isRequested ?? userPayload.is_requested ?? false,
           isPrivate: !userPayload.is_public,
           isOwner: userPayload.is_owner ?? userPayload.isOwner ?? false,
@@ -153,12 +154,13 @@ export default function ProfilePage() {
     if (loadingAction) return
     try {
       setLoadingAction(true)
-      if (profileUser.isFollowing) {
+      if (profileUser.isFollowing || profileUser.isRequested) {
         await unfollowUser(userId)
         setProfileUser((prev) => ({
           ...prev,
           isFollowing: false,
-          followersCount: Math.max(0, prev.followersCount - 1),
+          isRequested: false,
+          followersCount: prev.isFollowing ? Math.max(0, prev.followersCount - 1) : prev.followersCount,
         }))
         if (profileUser.isPrivate) {
           setProfileUser(prev => ({ ...prev, locked: true }))
@@ -167,27 +169,31 @@ export default function ProfilePage() {
           setFollowing([])
         }
       } else {
-        await followUser(userId)
+        const res = await followUser(userId)
+        const isReq = res && (res.status === 'requested' || res.is_requested)
         setProfileUser((prev) => ({
           ...prev,
-          isFollowing: true,
-          followersCount: prev.followersCount + 1,
+          isFollowing: !isReq,
+          isRequested: isReq,
+          followersCount: isReq ? prev.followersCount : prev.followersCount + 1,
         }))
         
-        const data = await getUserProfile(userId)
-        const userPayload = data.user || data
-        const isLocked = userPayload.locked === true
-        
-        if (!isLocked) {
-          setProfileUser(prev => ({ ...prev, locked: false }))
-          const [postsData, followersData, followingData] = await Promise.all([
-            getUserPosts(userId),
-            getUserFollowers(userId),
-            getUserFollowing(userId),
-          ])
-          setPosts(postsData?.posts || postsData || [])
-          setFollowers(normalizeUsers(followersData, 'followers'))
-          setFollowing(normalizeUsers(followingData, 'following'))
+        if (!isReq) {
+          const data = await getUserProfile(userId)
+          const userPayload = data.user || data
+          const isLocked = userPayload.locked === true
+          
+          if (!isLocked) {
+            setProfileUser(prev => ({ ...prev, locked: false }))
+            const [postsData, followersData, followingData] = await Promise.all([
+              getUserPosts(userId),
+              getUserFollowers(userId),
+              getUserFollowing(userId),
+            ])
+            setPosts(postsData?.posts || postsData || [])
+            setFollowers(normalizeUsers(followersData, 'followers'))
+            setFollowing(normalizeUsers(followingData, 'following'))
+          }
         }
       }
     } catch (err) {
@@ -266,9 +272,15 @@ export default function ProfilePage() {
     <div className="mx-auto max-w-2xl space-y-6 px-4 py-6">
       {/* Cover Photo */}
       <div className="relative h-32 overflow-hidden rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700 sm:h-40">
-        <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMSIgY3k9IjEiIHI9IjEiIGZpbGw9InJnYmEoMjU1LDI1NSwyNTUsMC4wNSkiLz48L3N2Zz4=')] opacity-30" />
-        <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-white/10" />
-        <div className="absolute -bottom-4 -left-4 h-24 w-24 rounded-full bg-white/10" />
+        {profileUser?.cover_url ? (
+          <img src={profileUser.cover_url} alt="Cover" className="h-full w-full object-cover" />
+        ) : (
+          <>
+            <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMSIgY3k9IjEiIHI9IjEiIGZpbGw9InJnYmEoMjU1LDI1NSwyNTUsMC4wNSkiLz48L3N2Zz4=')] opacity-30" />
+            <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-white/10" />
+            <div className="absolute -bottom-4 -left-4 h-24 w-24 rounded-full bg-white/10" />
+          </>
+        )}
       </div>
 
       {/* Profile Info Card */}
@@ -300,18 +312,31 @@ export default function ProfilePage() {
               Edit My Profile
             </Link>
           ) : (
-            <button
-              type="button"
-              disabled={loadingAction}
-              onClick={handleFollowAction}
-              className={`mt-4 rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm transition duration-200 active:scale-95 sm:mt-0 ${
-                profileUser.isFollowing
-                  ? 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                  : 'bg-blue-600 hover:bg-blue-700 text-white shadow-blue-500/30'
-              }`}
-            >
-              {loadingAction ? '...' : profileUser.isFollowing ? 'Unfollow' : 'Follow'}
-            </button>
+            <div className="flex gap-2 mt-4 sm:mt-0">
+              <button
+                type="button"
+                disabled={loadingAction}
+                onClick={handleFollowAction}
+                className={`rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm transition duration-200 active:scale-95 ${
+                  profileUser.isFollowing
+                    ? 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    : profileUser.isRequested
+                    ? 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
+                    : 'bg-blue-600 hover:bg-blue-700 text-white shadow-blue-500/30'
+                }`}
+              >
+                {loadingAction ? '...' : profileUser.isFollowing ? 'Unfollow' : profileUser.isRequested ? 'Requested' : 'Follow'}
+              </button>
+
+              {(profileUser.isFollowing || profileUser.isFollower) && (
+                <Link
+                  href={`/messages?peerId=${userId}`}
+                  className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 flex items-center shadow-sm"
+                >
+                  Message
+                </Link>
+              )}
+            </div>
           )}
         </div>
 

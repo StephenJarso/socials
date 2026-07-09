@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"backend/internal/middleware"
 	"backend/internal/services"
+	"backend/internal/websocket"
 
 	"github.com/google/uuid"
 )
@@ -28,8 +30,7 @@ type updateProfileRequestPayload struct {
 }
 
 // FollowHandler returns an HTTP handler to follow a user.
-// Expects either `?id=<target>` query param or JSON {"target_id":"..."}.
-func FollowHandler(svc *services.FollowService) http.HandlerFunc {
+func FollowHandler(db *sql.DB, svc *services.FollowService, hub *websocket.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actorStr := middleware.GetUserID(r)
 		if actorStr == "" {
@@ -42,8 +43,11 @@ func FollowHandler(svc *services.FollowService) http.HandlerFunc {
 			return
 		}
 
-		// Try query param first
-		targetStr := r.URL.Query().Get("id")
+		// Try path parameter, then query param, then body
+		targetStr := r.PathValue("id")
+		if targetStr == "" {
+			targetStr = r.URL.Query().Get("id")
+		}
 		var targetID uuid.UUID
 		if targetStr == "" {
 			var p followRequestPayload
@@ -64,16 +68,110 @@ func FollowHandler(svc *services.FollowService) http.HandlerFunc {
 			}
 		}
 
-		if err := svc.Follow(actorID, targetID); err != nil {
-			http.Error(w, "failed to follow", http.StatusInternalServerError)
+		if actorID == targetID {
+			http.Error(w, "cannot follow yourself", http.StatusBadRequest)
 			return
 		}
 
-		w.WriteHeader(http.StatusNoContent)
+		// Check target user privacy
+		var isPublic int
+		err = db.QueryRowContext(r.Context(), "SELECT is_public FROM users WHERE id = ?", targetID.String()).Scan(&isPublic)
+		if err != nil {
+			http.Error(w, "user not found", http.StatusNotFound)
+			return
+		}
+
+		// Fetch actor details for notification message
+		var actorFirstName, actorLastName string
+		var actorNickname *string
+		_ = db.QueryRowContext(r.Context(), "SELECT first_name, last_name, nickname FROM users WHERE id = ?", actorID.String()).Scan(&actorFirstName, &actorLastName, &actorNickname)
+		actorName := actorFirstName + " " + actorLastName
+		if actorNickname != nil && *actorNickname != "" {
+			actorName = *actorNickname
+		}
+
+		if isPublic == 1 {
+			// Public profile: follow directly
+			if err := svc.Follow(actorID, targetID); err != nil {
+				http.Error(w, "failed to follow", http.StatusInternalServerError)
+				return
+			}
+
+			// Send new follower notification
+			notificationID := uuid.New().String()
+			notificationMsg := actorName + " started following you."
+			_, _ = db.ExecContext(r.Context(), `
+				INSERT INTO notifications (id, recipient_id, initiator_id, type, reference_id, message, is_read, created_at)
+				VALUES (?, ?, ?, 'new_follower', ?, ?, 0, datetime('now'))
+			`, notificationID, targetID.String(), actorID.String(), targetID.String(), notificationMsg)
+
+			if hub != nil {
+				wsMsg := websocket.WebSocketMessage{
+					Type: "notification",
+					Data: map[string]any{
+						"id":           notificationID,
+						"recipient_id": targetID.String(),
+						"initiator_id": actorID.String(),
+						"type":         "new_follower",
+						"reference_id": targetID.String(),
+						"message":      notificationMsg,
+						"is_read":      false,
+						"created_at":   time.Now().UTC().Format(time.RFC3339),
+					},
+				}
+				if payload, err := json.Marshal(wsMsg); err == nil {
+					hub.BroadcastToRoom(targetID, payload)
+				}
+			}
+
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			json.NewEncoder(w).Encode(map[string]any{"status": "following", "is_following": true, "is_requested": false})
+			return
+		} else {
+			// Private profile: create follow request
+			reqID, err := svc.CreateFollowRequest(actorID, targetID)
+			if err != nil {
+				http.Error(w, "failed to create follow request", http.StatusInternalServerError)
+				return
+			}
+
+			// Send follow request notification
+			notificationID := uuid.New().String()
+			notificationMsg := actorName + " sent you a follow request."
+			_, _ = db.ExecContext(r.Context(), `
+				INSERT INTO notifications (id, recipient_id, initiator_id, type, reference_id, message, is_read, created_at)
+				VALUES (?, ?, ?, 'follow_request', ?, ?, 0, datetime('now'))
+			`, notificationID, targetID.String(), actorID.String(), reqID.String(), notificationMsg)
+
+			if hub != nil {
+				wsMsg := websocket.WebSocketMessage{
+					Type: "notification",
+					Data: map[string]any{
+						"id":           notificationID,
+						"recipient_id": targetID.String(),
+						"initiator_id": actorID.String(),
+						"type":         "follow_request",
+						"reference_id": reqID.String(),
+						"message":      notificationMsg,
+						"is_read":      false,
+						"created_at":   time.Now().UTC().Format(time.RFC3339),
+					},
+				}
+				if payload, err := json.Marshal(wsMsg); err == nil {
+					hub.BroadcastToRoom(targetID, payload)
+				}
+			}
+
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			json.NewEncoder(w).Encode(map[string]any{"status": "requested", "is_following": false, "is_requested": true})
+			return
+		}
 	}
 }
 
-// UnfollowHandler returns an HTTP handler to unfollow a user.
+// UnfollowHandler returns an HTTP handler to unfollow a user or cancel a follow request.
 func UnfollowHandler(svc *services.FollowService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actorStr := middleware.GetUserID(r)
@@ -87,7 +185,10 @@ func UnfollowHandler(svc *services.FollowService) http.HandlerFunc {
 			return
 		}
 
-		targetStr := r.URL.Query().Get("id")
+		targetStr := r.PathValue("id")
+		if targetStr == "" {
+			targetStr = r.URL.Query().Get("id")
+		}
 		var targetID uuid.UUID
 		if targetStr == "" {
 			var p followRequestPayload
@@ -108,10 +209,12 @@ func UnfollowHandler(svc *services.FollowService) http.HandlerFunc {
 			}
 		}
 
+		// Delete follow relationship and any pending follow requests
 		if err := svc.Unfollow(actorID, targetID); err != nil {
 			http.Error(w, "failed to unfollow", http.StatusInternalServerError)
 			return
 		}
+		_ = svc.CancelFollowRequest(actorID, targetID)
 
 		w.WriteHeader(http.StatusNoContent)
 	}
@@ -151,30 +254,40 @@ func ProfileHandler(db *sql.DB, svc *services.UserService, followSvc *services.F
 			// Determine viewer identity (if any)
 			actorStr := middleware.GetUserID(r)
 			var (
-				actorID    uuid.UUID
-				isOwner    bool
-				isFollower bool
+				actorID     uuid.UUID
+				isOwner     bool
+				isFollowing bool
+				isFollower  bool
+				isRequested bool
 			)
 			if actorStr != "" {
 				if aid, err := uuid.Parse(actorStr); err == nil {
 					actorID = aid
 					isOwner = (actorID == user.ID)
 					if !isOwner && followSvc != nil {
-						isFollower = followSvc.IsFollowing(actorID, user.ID)
+						isFollowing = followSvc.IsFollowing(actorID, user.ID)
+						isFollower = followSvc.IsFollowing(user.ID, actorID)
+						isRequested = followSvc.IsPendingRequest(actorID, user.ID)
 					}
 				}
 			}
 
 			// If profile is private and viewer is neither owner nor follower,
 			// return a limited locked response (frontend shows a locked indicator).
-			if !user.IsPublic && !isOwner && !isFollower {
+			if !user.IsPublic && !isOwner && !isFollowing {
 				resp := map[string]interface{}{
-					"id":         user.ID.String(),
-					"first_name": user.FirstName,
-					"last_name":  user.LastName,
-					"locked":     true,
-					"is_owner":   false,
-					"is_public":  user.IsPublic,
+					"id":           user.ID.String(),
+					"first_name":   user.FirstName,
+					"last_name":    user.LastName,
+					"locked":       true,
+					"is_owner":     false,
+					"is_public":    user.IsPublic,
+					"is_following": isFollowing,
+					"isFollowing":  isFollowing,
+					"is_follower":  isFollower,
+					"isFollower":   isFollower,
+					"is_requested": isRequested,
+					"isRequested":  isRequested,
 				}
 				writeJSON(w, http.StatusOK, resp)
 				return
@@ -195,7 +308,12 @@ func ProfileHandler(db *sql.DB, svc *services.UserService, followSvc *services.F
 				"is_public":       user.IsPublic,
 				"created_at":      user.CreatedAt,
 				"is_owner":        isOwner,
+				"is_following":    isFollowing,
+				"isFollowing":     isFollowing,
 				"is_follower":     isFollower,
+				"isFollower":      isFollower,
+				"is_requested":    isRequested,
+				"isRequested":     isRequested,
 			}
 			var followersCount, followingCount int
 			_ = db.QueryRowContext(r.Context(), "SELECT COUNT(1) FROM follows WHERE following_id = ?", user.ID.String()).Scan(&followersCount)
@@ -377,7 +495,7 @@ func DiscoverUsersHandler(db *sql.DB, followSvc *services.FollowService) http.Ha
 		query := q.Get("query")
 
 		rows, err := db.QueryContext(r.Context(), `
-			SELECT id, first_name, last_name, nickname, email, about_me
+			SELECT id, first_name, last_name, nickname, email, about_me, is_public
 			FROM users
 			WHERE (first_name LIKE ? OR last_name LIKE ? OR nickname LIKE ? OR email LIKE ?)
 			  AND id != ?
@@ -394,6 +512,9 @@ func DiscoverUsersHandler(db *sql.DB, followSvc *services.FollowService) http.Ha
 			Username       string `json:"username"`
 			FullName       string `json:"fullName"`
 			IsFollowing    bool   `json:"isFollowing"`
+			IsRequested    bool   `json:"isRequested"`
+			IsPrivate      bool   `json:"isPrivate"`
+			IsPublic       bool   `json:"is_public"`
 			FollowersCount int    `json:"followersCount"`
 			Bio            string `json:"bio"`
 		}
@@ -401,7 +522,8 @@ func DiscoverUsersHandler(db *sql.DB, followSvc *services.FollowService) http.Ha
 		users := []DiscoverUserResponse{}
 		for rows.Next() {
 			var id, firstName, lastName, nickname, email, aboutMe sql.NullString
-			if err := rows.Scan(&id, &firstName, &lastName, &nickname, &email, &aboutMe); err != nil {
+			var isPublic int
+			if err := rows.Scan(&id, &firstName, &lastName, &nickname, &email, &aboutMe, &isPublic); err != nil {
 				continue
 			}
 
@@ -429,11 +551,18 @@ func DiscoverUsersHandler(db *sql.DB, followSvc *services.FollowService) http.Ha
 				bio = aboutMe.String
 			}
 
+			isFollower := followSvc.IsFollowing(actorID, userUUID)
+			isReq := followSvc.IsPendingRequest(actorID, userUUID)
+			isPriv := (isPublic == 0)
+
 			users = append(users, DiscoverUserResponse{
 				ID:             id.String,
 				Username:       username,
 				FullName:       firstName.String + " " + lastName.String,
-				IsFollowing:    followSvc.IsFollowing(actorID, userUUID),
+				IsFollowing:    isFollower,
+				IsRequested:    isReq,
+				IsPrivate:      isPriv,
+				IsPublic:       (isPublic == 1),
 				FollowersCount: followersCount,
 				Bio:            bio,
 			})
@@ -503,6 +632,8 @@ func GetFollowersHandler(db *sql.DB, followSvc *services.FollowService) http.Han
 				username = user.Email
 			}
 			isFollowing := followSvc.IsFollowing(viewerID, fid)
+			isRequested := followSvc.IsPendingRequest(viewerID, fid)
+			isPrivate := !user.IsPublic
 			followers = append(followers, map[string]interface{}{
 				"id":           user.ID.String(),
 				"username":     username,
@@ -510,6 +641,10 @@ func GetFollowersHandler(db *sql.DB, followSvc *services.FollowService) http.Han
 				"last_name":    user.LastName,
 				"isFollowing":  isFollowing,
 				"is_following": isFollowing,
+				"is_requested": isRequested,
+				"isRequested":  isRequested,
+				"isPrivate":    isPrivate,
+				"is_public":    user.IsPublic,
 			})
 		}
 
@@ -578,6 +713,8 @@ func GetFollowingHandler(db *sql.DB, followSvc *services.FollowService) http.Han
 				username = user.Email
 			}
 			isFollowing := followSvc.IsFollowing(viewerID, fid)
+			isRequested := followSvc.IsPendingRequest(viewerID, fid)
+			isPrivate := !user.IsPublic
 			following = append(following, map[string]interface{}{
 				"id":           user.ID.String(),
 				"username":     username,
@@ -585,6 +722,10 @@ func GetFollowingHandler(db *sql.DB, followSvc *services.FollowService) http.Han
 				"last_name":    user.LastName,
 				"isFollowing":  isFollowing,
 				"is_following": isFollowing,
+				"is_requested": isRequested,
+				"isRequested":  isRequested,
+				"isPrivate":    isPrivate,
+				"is_public":    user.IsPublic,
 			})
 		}
 
@@ -630,8 +771,171 @@ func FollowStatusHandler(svc *services.FollowService) http.HandlerFunc {
 		}
 
 		isFollowing := svc.IsFollowing(actorID, targetID)
+		isRequested := svc.IsPendingRequest(actorID, targetID)
 
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]bool{"is_following": isFollowing})
+		json.NewEncoder(w).Encode(map[string]bool{
+			"is_following": isFollowing,
+			"is_requested": isRequested,
+		})
+	}
+}
+
+// AcceptFollowRequestHandler handles POST /api/follow/{userId}/accept
+func AcceptFollowRequestHandler(db *sql.DB, svc *services.FollowService, hub *websocket.Hub) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		loggedInUserStr := middleware.GetUserID(r)
+		if loggedInUserStr == "" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		loggedInUserID, err := uuid.Parse(loggedInUserStr)
+		if err != nil {
+			http.Error(w, "invalid user id", http.StatusBadRequest)
+			return
+		}
+
+		followerStr := r.PathValue("id")
+		if followerStr == "" {
+			http.Error(w, "missing follower id", http.StatusBadRequest)
+			return
+		}
+		followerID, err := uuid.Parse(followerStr)
+		if err != nil {
+			http.Error(w, "invalid follower id", http.StatusBadRequest)
+			return
+		}
+
+		// Accept the follow request
+		if err := svc.AcceptFollowRequest(followerID, loggedInUserID); err != nil {
+			http.Error(w, "failed to accept follow request", http.StatusInternalServerError)
+			return
+		}
+
+		// Send notification to the follower
+		var loggedInUserFirstName, loggedInUserLastName string
+		var loggedInUserNickname *string
+		_ = db.QueryRowContext(r.Context(), "SELECT first_name, last_name, nickname FROM users WHERE id = ?", loggedInUserStr).Scan(&loggedInUserFirstName, &loggedInUserLastName, &loggedInUserNickname)
+		loggedInUserName := loggedInUserFirstName + " " + loggedInUserLastName
+		if loggedInUserNickname != nil && *loggedInUserNickname != "" {
+			loggedInUserName = *loggedInUserNickname
+		}
+
+		notificationID := uuid.New().String()
+		notificationMsg := loggedInUserName + " accepted your follow request."
+		_, _ = db.ExecContext(r.Context(), `
+			INSERT INTO notifications (id, recipient_id, initiator_id, type, reference_id, message, is_read, created_at)
+			VALUES (?, ?, ?, 'new_follower', ?, ?, 0, datetime('now'))
+		`, notificationID, followerStr, loggedInUserStr, loggedInUserStr, notificationMsg)
+
+		if hub != nil {
+			wsMsg := websocket.WebSocketMessage{
+				Type: "notification",
+				Data: map[string]any{
+					"id":           notificationID,
+					"recipient_id": followerStr,
+					"initiator_id": loggedInUserStr,
+					"type":         "new_follower",
+					"reference_id": loggedInUserStr,
+					"message":      notificationMsg,
+					"is_read":      false,
+					"created_at":   time.Now().UTC().Format(time.RFC3339),
+				},
+			}
+			if payload, err := json.Marshal(wsMsg); err == nil {
+				hub.BroadcastToRoom(followerID, payload)
+			}
+		}
+
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+// DeclineFollowRequestHandler handles POST /api/follow/{userId}/decline
+func DeclineFollowRequestHandler(svc *services.FollowService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		loggedInUserStr := middleware.GetUserID(r)
+		if loggedInUserStr == "" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		loggedInUserID, err := uuid.Parse(loggedInUserStr)
+		if err != nil {
+			http.Error(w, "invalid user id", http.StatusBadRequest)
+			return
+		}
+
+		followerStr := r.PathValue("id")
+		if followerStr == "" {
+			http.Error(w, "missing follower id", http.StatusBadRequest)
+			return
+		}
+		followerID, err := uuid.Parse(followerStr)
+		if err != nil {
+			http.Error(w, "invalid follower id", http.StatusBadRequest)
+			return
+		}
+
+		if err := svc.DeclineFollowRequest(followerID, loggedInUserID); err != nil {
+			http.Error(w, "failed to decline follow request", http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+// ListFollowRequestsHandler handles GET /api/follow/requests
+func ListFollowRequestsHandler(db *sql.DB, svc *services.FollowService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		loggedInUserStr := middleware.GetUserID(r)
+		if loggedInUserStr == "" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		loggedInUserID, err := uuid.Parse(loggedInUserStr)
+		if err != nil {
+			http.Error(w, "invalid user id", http.StatusBadRequest)
+			return
+		}
+
+		reqs, err := svc.GetPendingFollowRequests(loggedInUserID)
+		if err != nil {
+			http.Error(w, "failed to load follow requests", http.StatusInternalServerError)
+			return
+		}
+
+		type FollowRequestDetail struct {
+			ID          string `json:"id"`
+			FollowerID  string `json:"follower_id"`
+			FollowingID string `json:"following_id"`
+			Status      string `json:"status"`
+			CreatedAt   string `json:"created_at"`
+			Username    string `json:"username"`
+			FullName    string `json:"full_name"`
+		}
+
+		res := []FollowRequestDetail{}
+		for _, req := range reqs {
+			var firstName, lastName string
+			var nickname *string
+			_ = db.QueryRowContext(r.Context(), "SELECT first_name, last_name, nickname FROM users WHERE id = ?", req.FollowerID.String()).Scan(&firstName, &lastName, &nickname)
+			username := firstName + " " + lastName
+			if nickname != nil && *nickname != "" {
+				username = *nickname
+			}
+			res = append(res, FollowRequestDetail{
+				ID:          req.ID.String(),
+				FollowerID:  req.FollowerID.String(),
+				FollowingID: req.FollowingID.String(),
+				Status:      req.Status,
+				CreatedAt:   req.CreatedAt.Format(time.RFC3339),
+				Username:    username,
+				FullName:    firstName + " " + lastName,
+			})
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(res)
 	}
 }

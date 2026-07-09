@@ -22,4 +22,6 @@ type User struct {
     UpdatedAt     time.Time  `json:"updated_at" db:"updated_at"`
     LastActiveAt  time.Time  `json:"last_active_at" db:"last_active_at"`
     DeletedAt     *time.Time `json:"-" db:"deleted_at"`
+    AvatarURL     string     `json:"avatar_url,omitempty"`
+    CoverURL      string     `json:"cover_url,omitempty"`
 }

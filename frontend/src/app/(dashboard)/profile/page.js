@@ -11,6 +11,7 @@ import {
   getUserFollowing,
   getUserPosts,
   unfollowUser,
+  uploadImage,
 } from '@/lib/apiClient'
 
 const TABS = [
@@ -96,6 +97,10 @@ export default function MyProfilePage() {
     isPublic: true,
   })
   const [saving, setSaving] = useState(false)
+  const [avatarFile, setAvatarFile] = useState(null)
+  const [avatarPreview, setAvatarPreview] = useState('')
+  const [coverFile, setCoverFile] = useState(null)
+  const [coverPreview, setCoverPreview] = useState('')
   const [feedback, setFeedback] = useState({ type: '', message: '' })
   const [activeTab, setActiveTab] = useState('posts')
   const [posts, setPosts] = useState([])
@@ -160,6 +165,10 @@ export default function MyProfilePage() {
           isPublic: data.is_public,
           email: data.email,
           dateOfBirth: data.date_of_birth,
+          avatarUrl: data.avatar_url,
+          coverUrl: data.cover_url,
+          avatarImageId: data.avatar_image_id,
+          coverImageId: data.cover_image_id,
         })
         setPosts(Array.isArray(profilePosts) ? profilePosts : [])
         setFollowers(followerUsers)
@@ -189,6 +198,18 @@ export default function MyProfilePage() {
     setSaving(true)
     setFeedback({ type: '', message: '' })
     try {
+      let avatarImageId = profile.avatarImageId || null
+      let coverImageId = profile.coverImageId || null
+
+      if (avatarFile) {
+        const uploadData = await uploadImage(avatarFile)
+        avatarImageId = uploadData.id
+      }
+      if (coverFile) {
+        const uploadData = await uploadImage(coverFile)
+        coverImageId = uploadData.id
+      }
+
       const response = await fetch('/api/users', {
         method: 'PUT',
         headers: {
@@ -201,6 +222,8 @@ export default function MyProfilePage() {
           nickname: editData.nickname,
           about_me: editData.aboutMe,
           is_public: editData.isPublic,
+          avatar_image_id: avatarImageId,
+          cover_image_id: coverImageId,
         }),
       })
 
@@ -219,6 +242,10 @@ export default function MyProfilePage() {
         nickname: editData.nickname,
         aboutMe: editData.aboutMe,
         isPublic: editData.isPublic,
+        avatarUrl: avatarPreview,
+        coverUrl: coverPreview,
+        avatarImageId,
+        coverImageId,
       }))
       setFeedback({ type: 'success', message: 'Profile updated successfully.' })
       setIsEditing(false)
@@ -309,9 +336,15 @@ export default function MyProfilePage() {
     <div className="mx-auto max-w-2xl space-y-6 px-4 py-6">
       {/* Cover Photo */}
       <div className="relative h-32 overflow-hidden rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700 sm:h-40">
-        <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMSIgY3k9IjEiIHI9IjEiIGZpbGw9InJnYmEoMjU1LDI1NSwyNTUsMC4wNSkiLz48L3N2Zz4=')] opacity-30" />
-        <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-white/10" />
-        <div className="absolute -bottom-4 -left-4 h-24 w-24 rounded-full bg-white/10" />
+        {profile.coverUrl ? (
+          <img src={profile.coverUrl} alt="Cover" className="h-full w-full object-cover" />
+        ) : (
+          <>
+            <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMSIgY3k9IjEiIHI9IjEiIGZpbGw9InJnYmEoMjU1LDI1NSwyNTUsMC4wNSkiLz48L3N2Zz4=')] opacity-30" />
+            <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-white/10" />
+            <div className="absolute -bottom-4 -left-4 h-24 w-24 rounded-full bg-white/10" />
+          </>
+        )}
       </div>
 
       {/* Profile Info Card */}
@@ -326,11 +359,11 @@ export default function MyProfilePage() {
         <div className="flex flex-col items-center sm:flex-row sm:items-end sm:gap-6">
           <div className="relative -mt-16 sm:-mt-20">
             <Avatar
-              src={null}
+              src={profile.avatarUrl}
               alt={profile.username}
               fallback={profile.username[0]?.toUpperCase()}
               size="xl"
-              className="h-24 w-24 border-4 border-white shadow-lg sm:h-28 sm:w-28"
+              className="h-24 w-24 border-4 border-white shadow-lg sm:h-28 sm:w-28 bg-white"
             />
             {profile.isPrivate && (
               <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-gray-900 text-xs text-white">
@@ -343,7 +376,13 @@ export default function MyProfilePage() {
             <p className="text-sm text-gray-500">{profile.fullName || 'Network Peer'}</p>
           </div>
           <button
-            onClick={() => setIsEditing(true)}
+            onClick={() => {
+              setAvatarPreview(profile.avatarUrl || '')
+              setCoverPreview(profile.coverUrl || '')
+              setAvatarFile(null)
+              setCoverFile(null)
+              setIsEditing(true)
+            }}
             className="mt-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-500/30 transition-all duration-200 hover:shadow-md hover:shadow-blue-500/40 active:scale-95 sm:mt-0"
           >
             Edit Profile
@@ -517,6 +556,61 @@ export default function MyProfilePage() {
               <p className="mt-1 text-sm text-gray-500">Update your personal information</p>
             </div>
             <form onSubmit={handleUpdate} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4 border-b border-gray-100 pb-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Profile Image</label>
+                  <div className="mt-2 flex items-center gap-3">
+                    <Avatar src={avatarPreview} fallback={profile.username[0]?.toUpperCase()} size="md" />
+                    <label className="cursor-pointer rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 transition">
+                      Change
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          const file = e.target.files[0]
+                          if (file) {
+                            setAvatarFile(file)
+                            const reader = new FileReader()
+                            reader.onload = (event) => setAvatarPreview(event.target.result)
+                            reader.readAsDataURL(file)
+                          }
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Cover Photo</label>
+                  <div className="mt-2 flex items-center gap-3">
+                    <div className="h-10 w-16 rounded-lg bg-gray-100 overflow-hidden border border-gray-200">
+                      {coverPreview ? (
+                        <img src={coverPreview} alt="Cover Preview" className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="h-full w-full bg-gradient-to-br from-blue-500 to-indigo-600" />
+                      )}
+                    </div>
+                    <label className="cursor-pointer rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 transition">
+                      Change
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          const file = e.target.files[0]
+                          if (file) {
+                            setCoverFile(file)
+                            const reader = new FileReader()
+                            reader.onload = (event) => setCoverPreview(event.target.result)
+                            reader.readAsDataURL(file)
+                          }
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700">First Name</label>

@@ -10,6 +10,7 @@ import {
   sendPrivateMessage,
   getOrCreateConversation,
   getUserFollowers,
+  getUserFollowing,
   getJoinedGroups,
   getGroupMessages,
   sendGroupMessage,
@@ -24,6 +25,7 @@ export default function MessagesPage() {
   const [activePeerId, setActivePeerId] = useState(null)
   const [messages, setMessages] = useState([])
   const [text, setText] = useState('')
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false)
   const [error, setError] = useState('')
   const listRef = useRef(null)
 
@@ -35,9 +37,10 @@ export default function MessagesPage() {
 
     async function load() {
       try {
-        const [chatsData, followersData, groupsData] = await Promise.all([
+        const [chatsData, followersData, followingData, groupsData] = await Promise.all([
           getChats(),
           getUserFollowers(),
+          getUserFollowing(),
           getJoinedGroups()
         ])
         if (cancelled) return
@@ -57,13 +60,47 @@ export default function MessagesPage() {
 
         const conversations = [...privateConversations, ...groupConversations]
         setChats(conversations)
-        if (conversations.length > 0) {
+
+        let queryPeerId = null
+        if (typeof window !== 'undefined') {
+          const params = new URLSearchParams(window.location.search)
+          queryPeerId = params.get('peerId')
+        }
+
+        if (queryPeerId) {
+          try {
+            const conv = await getOrCreateConversation(queryPeerId)
+            const exists = conversations.some((c) => (c.peer?.id ?? c.id) === queryPeerId)
+            if (!exists) {
+              setChats([conv, ...conversations])
+            }
+            setActivePeerId(queryPeerId)
+          } catch (err) {
+            console.error('Failed to auto-start chat:', err)
+            if (conversations.length > 0) {
+              setActivePeerId(conversations[0].peer?.id ?? conversations[0].id)
+            }
+          }
+        } else if (conversations.length > 0) {
           setActivePeerId(conversations[0].peer?.id ?? conversations[0].id)
         }
 
-        const list = followersData?.followers || followersData || []
-        const friendList = list.filter((f) => f.isFollowing || f.is_following)
-        setFriends(friendList)
+        const followersList = followersData?.followers || followersData || []
+        const followingList = followingData?.following || followingData || []
+        
+        const combined = new Map()
+        followersList.forEach(user => {
+          if (user && user.id) {
+            combined.set(user.id, user)
+          }
+        })
+        followingList.forEach(user => {
+          if (user && user.id) {
+            combined.set(user.id, user)
+          }
+        })
+        
+        setFriends(Array.from(combined.values()))
       } catch (err) {
         if (!cancelled) setError(err?.response?.data?.message || 'Failed to load conversations.')
       }
@@ -136,7 +173,17 @@ export default function MessagesPage() {
       const type = data.type
       const payload = data.payload || data.message || data
 
-      if (type === 'private_message') {
+      if (type === 'message_reaction') {
+        const messageId = data.data?.message_id
+        const reactions = data.data?.reactions
+        if (messageId && reactions) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === messageId ? { ...m, reactions: reactions } : m
+            )
+          )
+        }
+      } else if (type === 'private_message') {
         const fromOrTo = payload.sender_id === activePeerId || payload.recipient_id === activePeerId
         if (fromOrTo && !isGroupActive) {
           setMessages((m) => {
@@ -328,7 +375,7 @@ export default function MessagesPage() {
 
         {/* Friends Card */}
         <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm h-64 flex flex-col">
-          <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-gray-500">Friends</h3>
+          <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-gray-500">Contacts</h3>
           <div className="space-y-1 flex-1 overflow-y-auto pr-1">
             {friends.map((f) => {
               const displayName = [f.first_name, f.last_name].filter(Boolean).join(' ').trim()
@@ -355,7 +402,7 @@ export default function MessagesPage() {
               )
             })}
             {friends.length === 0 && (
-              <p className="text-xs text-gray-400 text-center py-8">No friends found.</p>
+              <p className="text-xs text-gray-400 text-center py-8">No contacts found.</p>
             )}
           </div>
         </div>
@@ -408,7 +455,35 @@ export default function MessagesPage() {
             </div>
 
             {/* Input Form */}
-            <form onSubmit={submit} className="border-t border-gray-100 bg-white p-4 flex gap-3 items-center">
+            <form onSubmit={submit} className="border-t border-gray-100 bg-white p-4 flex gap-3 items-center relative">
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+                  className="p-2 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 transition text-lg"
+                  title="Add Emoji"
+                >
+                  😀
+                </button>
+                {showEmojiPicker && (
+                  <div className="absolute bottom-12 left-0 z-50 grid grid-cols-5 gap-1 rounded-xl border border-gray-200 bg-white p-2 shadow-xl w-44 animate-fade-in">
+                    {['😀', '😂', '🤣', '😍', '😊', '😭', '👍', '👎', '🔥', '❤️', '🎉', '🚀', '👀', '✨', '👏'].map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => {
+                          setText((prev) => prev + emoji)
+                          setShowEmojiPicker(false)
+                        }}
+                        className="h-8 w-8 text-lg hover:bg-gray-100 rounded-lg flex items-center justify-center transition"
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <input
                 value={text}
                 onChange={(e) => setText(e.target.value)}

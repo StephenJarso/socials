@@ -38,10 +38,11 @@ func (h *PostHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Content        string  `json:"content"`
-		PrivacySetting string  `json:"privacy_level"`
-		GroupID        *string `json:"group_id"`
-		ImageURL       string  `json:"image_url"`
+		Content        string   `json:"content"`
+		PrivacySetting string   `json:"privacy_level"`
+		GroupID        *string  `json:"group_id"`
+		ImageURL       string   `json:"image_url"`
+		RecipientIDs   []string `json:"recipient_ids"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
@@ -49,7 +50,7 @@ func (h *PostHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	privacy := "public"
-	if req.PrivacySetting == "friends" {
+	if req.PrivacySetting == "friends" || req.PrivacySetting == "almost private" || req.PrivacySetting == "almost_private" {
 		privacy = "almost_private"
 	} else if req.PrivacySetting == "private" {
 		privacy = "private"
@@ -63,10 +64,18 @@ func (h *PostHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var recipientUUIDs []uuid.UUID
+	for _, idStr := range req.RecipientIDs {
+		if id, err := uuid.Parse(idStr); err == nil {
+			recipientUUIDs = append(recipientUUIDs, id)
+		}
+	}
+
 	serviceReq := services.CreatePostRequest{
 		Content:      req.Content,
 		ImageURL:     req.ImageURL,
 		PrivacyLevel: privacy,
+		RecipientIDs: recipientUUIDs,
 	}
 
 	post, err := h.postService.CreatePost(r.Context(), userID, serviceReq)

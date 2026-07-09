@@ -94,7 +94,7 @@ func NewPostService(
 // CreatePost creates a new post with business rule validation
 func (s *postService) CreatePost(ctx context.Context, userID uuid.UUID, req CreatePostRequest) (*models.PostResponse, error) {
 	// Validate privacy level
-	validPrivacy := map[string]bool{"public": true, "friends": true, "private": true, "group": true}
+	validPrivacy := map[string]bool{"public": true, "friends": true, "almost_private": true, "private": true, "group": true}
 	if !validPrivacy[req.PrivacyLevel] {
 		return nil, errors.New("invalid privacy level")
 	}
@@ -253,7 +253,7 @@ func (s *postService) UpdatePost(ctx context.Context, postID, userID uuid.UUID, 
 		post.ImagePath = &imagePath
 	}
 	if req.PrivacyLevel != nil {
-		validPrivacy := map[string]bool{"public": true, "friends": true, "private": true, "group": true}
+		validPrivacy := map[string]bool{"public": true, "friends": true, "almost_private": true, "private": true, "group": true}
 		if !validPrivacy[*req.PrivacyLevel] {
 			return nil, errors.New("invalid privacy level")
 		}
@@ -531,7 +531,7 @@ func (s *postService) enrichPost(ctx context.Context, post models.Post, viewerID
 	}
 
 	privacy := "public"
-	if post.PrivacyLevel == "almost_private" {
+	if post.PrivacyLevel == "almost_private" || post.PrivacyLevel == "friends" {
 		privacy = "friends"
 	} else if post.PrivacyLevel == "private" {
 		privacy = "private"
@@ -551,6 +551,7 @@ func (s *postService) enrichPost(ctx context.Context, post models.Post, viewerID
 		ID:            post.ID.String(),
 		AuthorID:      post.UserID.String(),
 		AuthorName:    authorName,
+		AuthorAvatar:  author.AvatarURL,
 		CreatedAt:     post.CreatedAt.Format(time.RFC3339),
 		Content:       post.Content,
 		ImageUrl:      imageUrl,

@@ -209,6 +209,7 @@ func (s *commentService) enrichComment(ctx context.Context, comment models.Comme
 		PostID:        comment.PostID.String(),
 		AuthorID:      comment.UserID.String(),
 		AuthorName:    authorName,
+		AuthorAvatar:  author.AvatarURL,
 		CreatedAt:     comment.CreatedAt.Format(time.RFC3339),
 		Content:       comment.Content,
 		ImageUrl:      imageUrl,

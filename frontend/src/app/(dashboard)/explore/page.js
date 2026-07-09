@@ -54,6 +54,7 @@ export default function ExplorePage() {
 
   const handleFollowAction = async (targetUser) => {
     const targetId = targetUser.id || targetUser.userId;
+    const isFollow = !(targetUser.isFollowing || targetUser.is_following || targetUser.isRequested || targetUser.is_requested);
     try {
       setLoadingActionId(targetId);
       const token = document.cookie
@@ -78,16 +79,30 @@ export default function ExplorePage() {
 
       if (!response.ok) throw new Error('Follow action failed.');
 
+      const resData = await response.json().catch(() => ({}));
+
       // Update state internally inside the list feed instantly
       setUsers(prev => prev.map(u => {
         const uId = u.id || u.userId;
         if (uId === targetId) {
-          const isFollowingNow = !(u.isFollowing || u.is_following);
-          return {
-            ...u,
-            isFollowing: isFollowingNow,
-            is_following: isFollowingNow
-          };
+          if (isFollow) {
+            const isReq = resData && (resData.status === 'requested' || resData.is_requested);
+            return {
+              ...u,
+              isFollowing: !isReq,
+              is_following: !isReq,
+              isRequested: isReq,
+              is_requested: isReq
+            };
+          } else {
+            return {
+              ...u,
+              isFollowing: false,
+              is_following: false,
+              isRequested: false,
+              is_requested: false
+            };
+          }
         }
         return u;
       }));
@@ -189,10 +204,12 @@ export default function ExplorePage() {
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
                     isFollowing
                       ? 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                      : user.isRequested || user.is_requested
+                      ? 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
                       : 'bg-blue-600 text-white hover:bg-blue-700'
                   }`}
                 >
-                  {loadingActionId === uId ? '...' : isFollowing ? 'Following' : 'Follow'}
+                  {loadingActionId === uId ? '...' : isFollowing ? 'Following' : (user.isRequested || user.is_requested) ? 'Requested' : 'Follow'}
                 </button>
               </div>
             );

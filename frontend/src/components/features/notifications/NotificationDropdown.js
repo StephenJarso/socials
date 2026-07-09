@@ -3,10 +3,16 @@
 import React, { useRef, useEffect } from 'react'
 import { useNotifications } from '@/context/NotificationContext'
 import NotificationItem from './NotificationItem'
+import {
+  acceptFollowRequest,
+  declineFollowRequest,
+  TODO_BACKEND_respondToGroupInvitation,
+  TODO_BACKEND_respondToJoinRequest,
+} from '@/lib/apiClient'
 
 export default function NotificationDropdown({ onClose }) {
   const dropdownRef = useRef(null)
-  const { notifications, markAsRead, markAllAsRead } = useNotifications()
+  const { notifications, markAsRead, markAllAsRead, refresh } = useNotifications()
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -17,6 +23,38 @@ export default function NotificationDropdown({ onClose }) {
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [onClose])
+
+  async function handleAccept(notification) {
+    try {
+      if (notification.type === 'follow_request') {
+        await acceptFollowRequest(notification.from_user_id)
+      } else if (notification.type === 'group_invitation') {
+        await TODO_BACKEND_respondToGroupInvitation('any', notification.reference_id, true)
+      } else if (notification.type === 'group_join_request') {
+        await TODO_BACKEND_respondToJoinRequest('any', notification.reference_id, true)
+      }
+      await markAsRead(notification.id)
+      await refresh()
+    } catch (err) {
+      console.error('Failed to accept notification action:', err)
+    }
+  }
+
+  async function handleDecline(notification) {
+    try {
+      if (notification.type === 'follow_request') {
+        await declineFollowRequest(notification.from_user_id)
+      } else if (notification.type === 'group_invitation') {
+        await TODO_BACKEND_respondToGroupInvitation('any', notification.reference_id, false)
+      } else if (notification.type === 'group_join_request') {
+        await TODO_BACKEND_respondToJoinRequest('any', notification.reference_id, false)
+      }
+      await markAsRead(notification.id)
+      await refresh()
+    } catch (err) {
+      console.error('Failed to decline notification action:', err)
+    }
+  }
 
   return (
     <div
@@ -50,7 +88,8 @@ export default function NotificationDropdown({ onClose }) {
             <NotificationItem
               key={notification.id}
               notification={notification}
-              onMarkAsRead={markAsRead}
+              onAccept={handleAccept}
+              onDecline={handleDecline}
             />
           ))
         )}

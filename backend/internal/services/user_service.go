@@ -112,20 +112,36 @@ func (s *UserService) GetByID(ctx context.Context, id uuid.UUID) (models.User, e
 		}
 	}
 
+	if u.AvatarImageID != nil {
+		var avatarURL sql.NullString
+		_ = s.db.QueryRowContext(ctx, "SELECT image_url FROM images WHERE id = ? LIMIT 1", u.AvatarImageID.String()).Scan(&avatarURL)
+		if avatarURL.Valid {
+			u.AvatarURL = avatarURL.String
+		}
+	}
+	if u.CoverImageID != nil {
+		var coverURL sql.NullString
+		_ = s.db.QueryRowContext(ctx, "SELECT image_url FROM images WHERE id = ? LIMIT 1", u.CoverImageID.String()).Scan(&coverURL)
+		if coverURL.Valid {
+			u.CoverURL = coverURL.String
+		}
+	}
+
 	return u, nil
 }
 
 // GetFollowRelationship returns the follow relationship between two users
 func (s *UserService) GetFollowRelationship(ctx context.Context, userID, targetID uuid.UUID) (*models.Follow, error) {
 	var follow models.Follow
+	var followerIDStr, followingIDStr, createdAtStr string
 	err := s.db.QueryRowContext(ctx, `
 		SELECT follower_id, following_id, created_at
 		FROM follows
 		WHERE follower_id = ? AND following_id = ?
 	`, userID.String(), targetID.String()).Scan(
-		&follow.FollowerID,
-		&follow.FollowingID,
-		&follow.CreatedAt,
+		&followerIDStr,
+		&followingIDStr,
+		&createdAtStr,
 	)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -133,6 +149,21 @@ func (s *UserService) GetFollowRelationship(ctx context.Context, userID, targetI
 	if err != nil {
 		return nil, err
 	}
+
+	followerID, err1 := uuid.Parse(followerIDStr)
+	followingID, err2 := uuid.Parse(followingIDStr)
+	if err1 != nil || err2 != nil {
+		return nil, fmt.Errorf("failed to parse follow UUIDs: %v, %v", err1, err2)
+	}
+	follow.FollowerID = followerID
+	follow.FollowingID = followingID
+
+	if t, err := time.Parse("2006-01-02 15:04:05", createdAtStr); err == nil {
+		follow.CreatedAt = t
+	} else if t, err := time.Parse(time.RFC3339, createdAtStr); err == nil {
+		follow.CreatedAt = t
+	}
+
 	return &follow, nil
 }
 
@@ -151,14 +182,29 @@ func (s *UserService) GetFollowing(ctx context.Context, userID uuid.UUID) ([]mod
 	var following []models.Follow
 	for rows.Next() {
 		var follow models.Follow
+		var followerIDStr, followingIDStr, createdAtStr string
 		if err := rows.Scan(
-			&follow.FollowerID,
-			&follow.FollowingID,
-			&follow.CreatedAt,
+			&followerIDStr,
+			&followingIDStr,
+			&createdAtStr,
 		); err != nil {
 			return nil, err
 		}
-		following = append(following, follow)
+
+		followerID, err1 := uuid.Parse(followerIDStr)
+		followingID, err2 := uuid.Parse(followingIDStr)
+		if err1 == nil && err2 == nil {
+			follow.FollowerID = followerID
+			follow.FollowingID = followingID
+
+			if t, err := time.Parse("2006-01-02 15:04:05", createdAtStr); err == nil {
+				follow.CreatedAt = t
+			} else if t, err := time.Parse(time.RFC3339, createdAtStr); err == nil {
+				follow.CreatedAt = t
+			}
+
+			following = append(following, follow)
+		}
 	}
 	return following, nil
 }

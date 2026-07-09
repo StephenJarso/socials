@@ -3,7 +3,14 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import PostCard from '@/components/features/posts/PostCard'
 import PostComposer from '@/components/features/posts/PostComposer'
-import { getFeed, getComments, getCurrentUser } from '@/lib/apiClient'
+import {
+  getFeed,
+  getComments,
+  getCurrentUser,
+  getFollowRequests,
+  acceptFollowRequest,
+  declineFollowRequest,
+} from '@/lib/apiClient'
 
 export default function FeedPage() {
   const [posts, setPosts] = useState([])
@@ -89,6 +96,8 @@ export default function FeedPage() {
     setPosts((prev) => [newPost, ...prev])
   }
 
+  const [followRequests, setFollowRequests] = useState([])
+
   useEffect(() => {
     let cancelled = false
     getCurrentUser().then((data) => {
@@ -96,8 +105,41 @@ export default function FeedPage() {
         setCurrentUserId(data.user_id)
       }
     }).catch(() => {})
-    return () => { cancelled = true }
+
+    async function loadRequests() {
+      try {
+        const reqs = await getFollowRequests()
+        if (!cancelled && reqs) {
+          setFollowRequests(reqs)
+        }
+      } catch (err) {
+        console.error('Failed to load follow requests:', err)
+      }
+    }
+    loadRequests()
+
+    return () => {
+      cancelled = true
+    }
   }, [])
+
+  const handleAcceptRequest = async (followerId) => {
+    try {
+      await acceptFollowRequest(followerId)
+      setFollowRequests((prev) => prev.filter((r) => r.follower_id !== followerId))
+    } catch (err) {
+      console.error('Failed to accept follow request:', err)
+    }
+  }
+
+  const handleDeclineRequest = async (followerId) => {
+    try {
+      await declineFollowRequest(followerId)
+      setFollowRequests((prev) => prev.filter((r) => r.follower_id !== followerId))
+    } catch (err) {
+      console.error('Failed to decline follow request:', err)
+    }
+  }
 
   const handlePostDeleted = (postId) => {
     setPosts((prev) => prev.filter((p) => p.id !== postId))
@@ -220,37 +262,53 @@ export default function FeedPage() {
             Requests
           </h3>
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="h-9 w-9 shrink-0 rounded-full bg-gray-200" />
-                <div>
-                  <p className="text-sm font-semibold text-gray-900">Jordan Smith</p>
-                  <p className="text-xxs text-gray-400">Follow Request</p>
+            {followRequests.length === 0 ? (
+              <p className="text-xs text-gray-400">No pending follow requests.</p>
+            ) : (
+              followRequests.map((req) => (
+                <div key={req.id} className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="h-9 w-9 shrink-0 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-xs">
+                      {(req.username?.[0] || 'U').toUpperCase()}
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-gray-900">{req.username}</p>
+                      <p className="text-xxs text-gray-400">Follow Request</p>
+                    </div>
+                  </div>
+                  <div className="flex gap-1">
+                    <button
+                      onClick={() => handleAcceptRequest(req.follower_id)}
+                      className="rounded-full bg-indigo-50 p-1 text-indigo-600 hover:bg-indigo-100"
+                      title="Accept"
+                    >
+                      <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="2.5"
+                          d="M5 13l4 4L19 7"
+                        />
+                      </svg>
+                    </button>
+                    <button
+                      onClick={() => handleDeclineRequest(req.follower_id)}
+                      className="rounded-full bg-gray-50 p-1 text-gray-400 hover:bg-gray-100"
+                      title="Decline"
+                    >
+                      <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="2.5"
+                          d="M6 18L18 6M6 6l12 12"
+                        />
+                      </svg>
+                    </button>
+                  </div>
                 </div>
-              </div>
-              <div className="flex gap-1">
-                <button className="rounded-full bg-indigo-50 p-1 text-indigo-600 hover:bg-indigo-100">
-                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2.5"
-                      d="M5 13l4 4L19 7"
-                    />
-                  </svg>
-                </button>
-                <button className="rounded-full bg-gray-50 p-1 text-gray-400 hover:bg-gray-100">
-                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2.5"
-                      d="M6 18L18 6M6 6l12 12"
-                    />
-                  </svg>
-                </button>
-              </div>
-            </div>
+              ))
+            )}
           </div>
         </div>
 

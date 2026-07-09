@@ -59,21 +59,40 @@ export default function DiscoverPage() {
     fetchUsers()
   }, [debouncedQuery, page])
 
-  const handleFollowToggle = async (userId, currentStatus) => {
+  const handleFollowToggle = async (userId, isFollowing, isRequested) => {
     try {
       setActionLoading((prev) => ({ ...prev, [userId]: true }))
 
-      if (currentStatus) {
+      if (isFollowing || isRequested) {
         await unfollowUser(userId)
-      } else {
-        await followUser(userId)
-      }
-
-      setUsers((prevUsers) =>
-        prevUsers.map((user) =>
-          user.id === userId ? { ...user, isFollowing: !currentStatus } : user
+        setUsers((prevUsers) =>
+          prevUsers.map((user) =>
+            user.id === userId
+              ? {
+                  ...user,
+                  isFollowing: false,
+                  isRequested: false,
+                  followersCount: user.isFollowing ? Math.max(0, user.followersCount - 1) : user.followersCount,
+                }
+              : user
+          )
         )
-      )
+      } else {
+        const res = await followUser(userId)
+        const isReq = res && (res.status === 'requested' || res.is_requested)
+        setUsers((prevUsers) =>
+          prevUsers.map((user) =>
+            user.id === userId
+              ? {
+                  ...user,
+                  isFollowing: !isReq,
+                  isRequested: isReq,
+                  followersCount: isReq ? user.followersCount : user.followersCount + 1,
+                }
+              : user
+          )
+        )
+      }
     } catch (err) {
       console.error(err.message)
     } finally {
@@ -149,14 +168,16 @@ export default function DiscoverPage() {
                   <button
                     type="button"
                     disabled={actionLoading[user.id]}
-                    onClick={() => handleFollowToggle(user.id, user.isFollowing)}
+                    onClick={() => handleFollowToggle(user.id, user.isFollowing || false, user.isRequested || false)}
                     className={`mt-4 w-full rounded-xl px-4 py-2 text-sm font-semibold transition-all duration-200 active:scale-95 ${
                       user.isFollowing
                         ? 'border border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:bg-gray-50'
+                        : user.isRequested
+                        ? 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
                         : 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-500/30 hover:shadow-md hover:shadow-blue-500/40'
                     }`}
                   >
-                    {actionLoading[user.id] ? '...' : user.isFollowing ? 'Following' : 'Follow'}
+                    {actionLoading[user.id] ? '...' : user.isFollowing ? 'Following' : user.isRequested ? 'Requested' : 'Follow'}
                   </button>
                 </div>
               </div>

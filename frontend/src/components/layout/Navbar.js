@@ -6,6 +6,8 @@ import { usePathname } from 'next/navigation'
 import { useNotifications } from '@/context/NotificationContext'
 import { useAuth } from '@/hooks/useAuth'
 import NotificationDropdown from '../features/notifications/NotificationDropdown'
+import useWebSocket from '@/hooks/useWebSocket'
+import { getUnreadMessageCounts } from '@/lib/apiClient'
 
 export default function Navbar() {
   const pathname = usePathname()
@@ -14,6 +16,8 @@ export default function Navbar() {
   const [searchQuery, setSearchQuery] = useState('')
   const { unreadCount } = useNotifications()
   const { user, logout, isAuthenticated } = useAuth()
+  const [unreadMessageCount, setUnreadMessageCount] = useState(0)
+  const { onMessage } = useWebSocket('*')
   const notifRef = useRef(null)
   const profileRef = useRef(null)
 
@@ -29,6 +33,43 @@ export default function Navbar() {
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+
+    let active = true
+    async function loadCounts() {
+      try {
+        const counts = await getUnreadMessageCounts()
+        if (active) {
+          setUnreadMessageCount(counts.private_unread || 0)
+        }
+      } catch (err) {
+        console.error('Failed to load unread message counts:', err)
+      }
+    }
+    loadCounts()
+    const interval = setInterval(loadCounts, 10000)
+
+    return () => {
+      active = false
+      clearInterval(interval)
+    }
+  }, [isAuthenticated])
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+
+    const unsubscribe = onMessage((data) => {
+      if (!data) return
+      if (data.type === 'private_message') {
+        if (pathname !== '/messages') {
+          setUnreadMessageCount((prev) => prev + 1)
+        }
+      }
+    })
+    return unsubscribe
+  }, [onMessage, pathname, isAuthenticated])
 
   const handleLogout = async () => {
     await logout()
@@ -124,10 +165,15 @@ export default function Navbar() {
         </div>
 
         {/* Messaging Router Shortcut Link */}
-        <Link href="/messages" className="p-1.5 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-50 transition-all duration-150">
+        <Link href="/messages" className="relative p-1.5 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-50 transition-all duration-150">
           <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a.75.75 0 01-1.074-.765 11.99 11.99 0 001.318-3.328A8.471 8.471 0 013 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z" />
           </svg>
+          {unreadMessageCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-[10px] font-bold text-white ring-2 ring-white">
+              {unreadMessageCount > 99 ? '99+' : unreadMessageCount}
+            </span>
+          )}
         </Link>
 
         {/* Profile Avatar / Expandable Context Action Menu */}

@@ -35,6 +35,30 @@ export default function PostCard({ post, onReactionChange, onCommentAdded, comme
   const [showAllComments, setShowAllComments] = useState(false)
   const [localCurrentUserId, setLocalCurrentUserId] = useState(null)
   const [deleting, setDeleting] = useState(false)
+  const [shareSuccess, setShareSuccess] = useState(false)
+
+  const handleShare = async () => {
+    const shareUrl = `${window.location.origin}/post/${postId}`
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `Post by ${authorName}`,
+          text: content,
+          url: shareUrl,
+        })
+      } catch (err) {
+        console.error('Error sharing:', err)
+      }
+    } else {
+      try {
+        await navigator.clipboard.writeText(shareUrl)
+        setShareSuccess(true)
+        setTimeout(() => setShareSuccess(false), 2000)
+      } catch (err) {
+        console.error('Error copying link:', err)
+      }
+    }
+  }
 
   const effectiveCurrentUserId = currentUserId || localCurrentUserId
 
@@ -259,7 +283,11 @@ export default function PostCard({ post, onReactionChange, onCommentAdded, comme
         </button>
 
         <button
-          onClick={() => setShowCommentForm(!showCommentForm)}
+          onClick={() => {
+            const nextState = !showCommentForm
+            setShowCommentForm(nextState)
+            setShowAllComments(nextState)
+          }}
           className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-all duration-200 ${
             showCommentForm
               ? 'bg-blue-50 text-blue-600'
@@ -272,21 +300,34 @@ export default function PostCard({ post, onReactionChange, onCommentAdded, comme
           <span>{commentsCount}</span>
         </button>
 
-        <Link
-          href={`/post/${postId}`}
-          className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-gray-500 transition-all duration-200 hover:bg-gray-100 hover:text-blue-600"
+        <button
+          onClick={handleShare}
+          className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-all duration-200 ${
+            shareSuccess ? 'bg-green-50 text-green-600' : 'text-gray-500 hover:bg-gray-100 hover:text-blue-600'
+          }`}
         >
-          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z" />
-          </svg>
-          <span>Share</span>
-        </Link>
+          {shareSuccess ? (
+            <>
+              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Copied!</span>
+            </>
+          ) : (
+            <>
+              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z" />
+              </svg>
+              <span>Share</span>
+            </>
+          )}
+        </button>
       </div>
 
       {/* Comments Section */}
       <div className="border-t border-gray-100">
         {/* Comment Preview (when not expanded) */}
-        {!showAllComments && commentPreview && commentPreview.length > 0 && !showCommentForm && (
+        {!showAllComments && commentPreview && commentPreview.length > 0 && (
           <div className="px-4 py-3 space-y-3">
             {commentPreview.slice(0, 3).map((comment) => (
               <div key={comment.id} className="flex gap-3">
@@ -389,13 +430,13 @@ export default function PostCard({ post, onReactionChange, onCommentAdded, comme
 
                 <div className="mt-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <label className="cursor-pointer rounded-lg p-2 text-gray-500 transition hover:bg-blue-50 hover:text-blue-600">
+                    <label className="cursor-pointer rounded-lg p-2 text-gray-500 transition hover:bg-blue-50 hover:text-blue-600" title="Attach Image or GIF">
                       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5A2.25 2.25 0 0022.5 18.75V5.25A2.25 2.25 0 0020.25 3H3.75A2.25 2.25 0 001.5 5.25v13.5A2.25 2.25 0 003.75 21z" />
                       </svg>
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/*,image/gif"
                         onChange={handleCommentImageChange}
                         className="hidden"
                         disabled={commentSubmitting}

@@ -1,8 +1,8 @@
 'use client'
 
-import React, { useState, useRef } from 'react'
+import React, { useState, useRef, useEffect } from 'react'
 import Avatar from '@/components/ui/Avatar'
-import { createPost, uploadImage } from '@/lib/apiClient'
+import { createPost, uploadImage, getUserFollowers } from '@/lib/apiClient'
 
 export default function PostComposer({ onPostCreated }) {
   const [content, setContent] = useState('')
@@ -12,8 +12,23 @@ export default function PostComposer({ onPostCreated }) {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [isExpanded, setIsExpanded] = useState(false)
+  const [followers, setFollowers] = useState([])
+  const [selectedRecipients, setSelectedRecipients] = useState([])
   const fileInputRef = useRef(null)
   const textareaRef = useRef(null)
+
+  useEffect(() => {
+    async function loadFollowers() {
+      try {
+        const data = await getUserFollowers()
+        const list = data?.followers || data || []
+        setFollowers(list)
+      } catch (err) {
+        console.error('Failed to load followers for composer:', err)
+      }
+    }
+    loadFollowers()
+  }, [])
 
   const handleImageChange = (e) => {
     const file = e.target.files[0]
@@ -39,6 +54,11 @@ export default function PostComposer({ onPostCreated }) {
     e.preventDefault()
     if (!content.trim() && !imageFile) return
 
+    if (privacy === 'private' && selectedRecipients.length === 0) {
+      setError('Please select at least one follower for a private post.')
+      return
+    }
+
     setSubmitting(true)
     setError('')
 
@@ -54,10 +74,12 @@ export default function PostComposer({ onPostCreated }) {
         content: content.trim(),
         privacy_level: privacy,
         image_url: imageUrl,
+        recipient_ids: privacy === 'private' ? selectedRecipients : [],
       })
 
       setContent('')
       setPrivacy('public')
+      setSelectedRecipients([])
       clearImage()
       setIsExpanded(false)
 
@@ -77,9 +99,9 @@ export default function PostComposer({ onPostCreated }) {
   }
 
   const privacyOptions = [
-    { value: 'public', label: '🌍 Public', desc: 'Everyone' },
-    { value: 'friends', label: '👥 Friends', desc: 'Friends only' },
-    { value: 'private', label: '🔒 Private', desc: 'Only me' },
+    { value: 'public', label: '🌍 Public', desc: 'All users' },
+    { value: 'friends', label: '👥 Almost Private', desc: 'Followers only' },
+    { value: 'private', label: '🔒 Private', desc: 'Chosen followers' },
   ]
 
   return (
@@ -121,17 +143,52 @@ export default function PostComposer({ onPostCreated }) {
               </div>
             )}
 
+            {/* Private recipient selector */}
+            {privacy === 'private' && isExpanded && (
+              <div className="mt-3 rounded-xl border border-gray-100 p-3 bg-gray-50/50">
+                <label className="block text-xs font-bold text-gray-500 mb-2 uppercase">Select Recipients (Followers):</label>
+                {followers.length > 0 ? (
+                  <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                    {followers.map((f) => {
+                      const displayName = [f.first_name, f.last_name].filter(Boolean).join(' ').trim()
+                      const name = f.nickname || displayName || f.username
+                      const isChecked = selectedRecipients.includes(f.id)
+                      return (
+                        <label key={f.id} className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer hover:bg-gray-100/50 p-1.5 rounded-lg transition">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => {
+                              if (isChecked) {
+                                setSelectedRecipients((prev) => prev.filter((id) => id !== f.id))
+                              } else {
+                                setSelectedRecipients((prev) => [...prev, f.id])
+                              }
+                            }}
+                            className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                          />
+                          <span>{name} (@{f.username})</span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-amber-600">You don't have any followers to share this post privately.</p>
+                )}
+              </div>
+            )}
+
             {isExpanded && (
-              <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3">
-                <div className="flex items-center gap-2">
-                  <label className="cursor-pointer rounded-xl p-2 text-gray-500 transition hover:bg-blue-50 hover:text-blue-600">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="cursor-pointer rounded-xl p-2 text-gray-500 transition hover:bg-blue-50 hover:text-blue-600" title="Attach Image or GIF">
                     <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5A2.25 2.25 0 0022.5 18.75V5.25A2.25 2.25 0 0120.25 3H3.75A2.25 2.25 0 001.5 5.25v13.5A2.25 2.25 0 003.75 21z" />
                     </svg>
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept="image/*"
+                      accept="image/*,image/gif"
                       onChange={handleImageChange}
                       className="hidden"
                       disabled={submitting}
@@ -155,20 +212,20 @@ export default function PostComposer({ onPostCreated }) {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  {isExpanded && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsExpanded(false)
-                        setContent('')
-                        clearImage()
-                      }}
-                      className="rounded-xl px-4 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-100"
-                    >
-                      Cancel
-                    </button>
-                  )}
+                <div className="flex items-center gap-2 ml-auto w-full sm:w-auto justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsExpanded(false)
+                      setContent('')
+                      setPrivacy('public')
+                      setSelectedRecipients([])
+                      clearImage()
+                    }}
+                    className="rounded-xl px-4 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-100"
+                  >
+                    Cancel
+                  </button>
                   <button
                     type="submit"
                     disabled={submitting || (!content.trim() && !imageFile)}

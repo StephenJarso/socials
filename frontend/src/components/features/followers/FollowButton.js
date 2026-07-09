@@ -42,7 +42,16 @@ export default function FollowButton({ targetUser, currentUserId, onStateChange 
       if (targetUser.isFollowing) {
         await unfollowUser(targetUser.id)
       } else {
-        await followUser(targetUser.id)
+        const response = await followUser(targetUser.id)
+        if (response && (response.status === 'requested' || response.is_requested)) {
+          updatedState.isFollowing = false
+          updatedState.isRequested = true
+          onStateChange({ ...updatedState })
+        } else if (response && (response.status === 'following' || response.is_following)) {
+          updatedState.isFollowing = true
+          updatedState.isRequested = false
+          onStateChange({ ...updatedState })
+        }
       }
     } catch (err) {
       console.error('Rolling back relationship state adjustment:', err.message)
