@@ -50,7 +50,30 @@ func (s *NotificationService) ListForUser(ctx context.Context, recipientID uuid.
 	if limit <= 0 {
 		limit = 50
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, recipient_id, initiator_id, type, reference_id, message, is_read, created_at FROM notifications WHERE recipient_id = ? ORDER BY created_at DESC LIMIT ?`, recipientID.String(), limit)
+	query := `
+		SELECT 
+			n.id, n.recipient_id, n.initiator_id, n.type, n.reference_id, n.message, n.is_read, n.created_at,
+			CASE 
+				WHEN n.type = 'follow_request' THEN (
+					SELECT COALESCE(
+						(SELECT status FROM follow_requests WHERE id = n.reference_id),
+						'declined'
+					)
+				)
+				WHEN n.type IN ('group_invitation', 'group_join_request') THEN (
+					SELECT COALESCE(
+						(SELECT status FROM group_invitations WHERE id = n.reference_id),
+						'declined'
+					)
+				)
+				ELSE NULL
+			END as action_status
+		FROM notifications n
+		WHERE n.recipient_id = ?
+		ORDER BY n.created_at DESC
+		LIMIT ?
+	`
+	rows, err := s.db.QueryContext(ctx, query, recipientID.String(), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -62,8 +85,9 @@ func (s *NotificationService) ListForUser(ctx context.Context, recipientID uuid.
 			idStr, recipientStr, ntype, createdAtStr string
 			initiatorStr, referenceIDStr, messageStr sql.NullString
 			isRead                                   bool
+			actionStatus                             sql.NullString
 		)
-		if err := rows.Scan(&idStr, &recipientStr, &initiatorStr, &ntype, &referenceIDStr, &messageStr, &isRead, &createdAtStr); err != nil {
+		if err := rows.Scan(&idStr, &recipientStr, &initiatorStr, &ntype, &referenceIDStr, &messageStr, &isRead, &createdAtStr, &actionStatus); err != nil {
 			return nil, err
 		}
 		id, _ := uuid.Parse(idStr)
@@ -87,15 +111,21 @@ func (s *NotificationService) ListForUser(ctx context.Context, recipientID uuid.
 			msg = messageStr.String
 		}
 
+		var actStatus string
+		if actionStatus.Valid {
+			actStatus = actionStatus.String
+		}
+
 		ret = append(ret, models.Notification{
-			ID:          id,
-			RecipientID: recipient,
-			InitiatorID: initiator,
-			Type:        ntype,
-			ReferenceID: refID,
-			Message:     msg,
-			IsRead:      isRead,
-			CreatedAt:   createdAt,
+			ID:           id,
+			RecipientID:  recipient,
+			InitiatorID:  initiator,
+			Type:         ntype,
+			ReferenceID:  refID,
+			Message:      msg,
+			IsRead:       isRead,
+			CreatedAt:    createdAt,
+			ActionStatus: actStatus,
 		})
 	}
 	return ret, nil

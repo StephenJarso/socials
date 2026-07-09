@@ -44,6 +44,7 @@ function normalizeNotification(n) {
     read: n.read ?? n.is_read,
     from_user_id: n.from_user_id ?? n.initiator_id,
     groupId: n.groupId ?? (n.type === 'event_created' ? n.reference_id : undefined),
+    actionStatus: n.action_status ?? 'pending',
   }
 }
 
