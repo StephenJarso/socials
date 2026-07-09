@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 
 	"backend/internal/models"
 )
@@ -41,7 +41,7 @@ func (s *GroupService) CreateGroup(ctx context.Context, group *models.Group) err
 	}
 	defer tx.Rollback()
 
-	group.ID = uuid.New()
+	group.ID = uuid.Must(uuid.NewV4())
 	now := time.Now().UTC()
 	group.CreatedAt = now
 	group.UpdatedAt = now
@@ -78,7 +78,7 @@ func (s *GroupService) CreateGroup(ctx context.Context, group *models.Group) err
 		)
 		VALUES (?, ?, ?, ?, ?)
 	`,
-		uuid.New().String(),
+		uuid.Must(uuid.NewV4()).String(),
 		group.ID.String(),
 		group.CreatorID.String(),
 		"admin",
@@ -127,7 +127,7 @@ func (s *GroupService) GetGroupByID(ctx context.Context, groupID uuid.UUID) (*mo
 	group.IsActive = isActive
 
 	if coverImageID.Valid {
-		uid, err := uuid.Parse(coverImageID.String)
+		uid, err := uuid.FromString(coverImageID.String)
 		if err == nil {
 			group.CoverImageID = &uid
 		}
@@ -250,7 +250,7 @@ func (s *GroupService) JoinGroup(ctx context.Context, userID, groupID uuid.UUID)
 		)
 		VALUES (?, ?, ?, ?, ?)
 	`,
-		uuid.New().String(),
+		uuid.Must(uuid.NewV4()).String(),
 		groupID.String(),
 		userID.String(),
 		"member",
@@ -397,7 +397,7 @@ func (s *GroupService) ListGroups(ctx context.Context, filter GroupFilter, pagin
 
 		group.IsActive = isActive
 		if coverImageID.Valid {
-			uid, err := uuid.Parse(coverImageID.String)
+			uid, err := uuid.FromString(coverImageID.String)
 			if err == nil {
 				group.CoverImageID = &uid
 			}

@@ -2,7 +2,7 @@ package models
 
 import (
     "time"
-    "github.com/google/uuid"
+    "github.com/gofrs/uuid"
 )
 
 // User represents a registered user in the social network

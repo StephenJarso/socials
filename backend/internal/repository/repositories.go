@@ -5,7 +5,7 @@ import (
 
 	"backend/internal/models"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // PostRepository defines all post database operations
@@ -17,7 +17,7 @@ type PostRepository interface {
 	Delete(ctx context.Context, postID uuid.UUID) error
 	AddRecipient(ctx context.Context, recipient *models.PostRecipient) error
 	GetRecipients(ctx context.Context, postID uuid.UUID) ([]models.PostRecipient, error)
-	GetFeedPosts(ctx context.Context, userIDs []uuid.UUID, limit, offset int) ([]models.Post, error)
+	GetFeedPosts(ctx context.Context, viewerID uuid.UUID, userIDs []uuid.UUID, limit, offset int) ([]models.Post, error)
 	GetGroupPosts(ctx context.Context, groupID uuid.UUID, limit, offset int) ([]models.Post, error)
 	GetProfilePosts(ctx context.Context, userID, viewerID uuid.UUID, limit, offset int) ([]models.Post, error)
 	CountComments(ctx context.Context, postID uuid.UUID) (int, error)

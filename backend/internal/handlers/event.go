@@ -13,7 +13,7 @@ import (
 	"backend/internal/services"
 	"backend/internal/websocket"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // EventHandler handles HTTP requests for events
@@ -66,7 +66,7 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	groupID, err := uuid.Parse(req.GroupID)
+	groupID, err := uuid.FromString(req.GroupID)
 	if err != nil {
 		http.Error(w, "invalid group_id", http.StatusBadRequest)
 		return
@@ -85,7 +85,7 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userID, err := uuid.Parse(userIDStr)
+	userID, err := uuid.FromString(userIDStr)
 	if err != nil {
 		http.Error(w, "invalid user id", http.StatusBadRequest)
 		return
@@ -130,7 +130,7 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 		for rows.Next() {
 			var memberID string
 			if err := rows.Scan(&memberID); err == nil {
-				notificationID := uuid.New().String()
+				notificationID := uuid.Must(uuid.NewV4()).String()
 				notificationMsg := "A new event '" + event.Title + "' has been created in your group."
 				_, _ = h.db.ExecContext(r.Context(), `
 					INSERT INTO notifications (id, recipient_id, initiator_id, type, reference_id, message, is_read, created_at)
@@ -138,7 +138,7 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 				`, notificationID, memberID, userIDStr, groupID.String(), notificationMsg)
 
 				if h.hub != nil {
-					if memberUUID, err := uuid.Parse(memberID); err == nil {
+					if memberUUID, err := uuid.FromString(memberID); err == nil {
 						wsMsg := websocket.WebSocketMessage{
 							Type: "notification",
 							Data: map[string]any{
@@ -173,7 +173,7 @@ func (h *EventHandler) GetEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, err := uuid.Parse(pathParam(r, "id"))
+	id, err := uuid.FromString(pathParam(r, "id"))
 	if err != nil {
 		http.Error(w, "invalid event id", http.StatusBadRequest)
 		return
@@ -197,7 +197,7 @@ func (h *EventHandler) ListGroupEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	groupID, err := uuid.Parse(pathParam(r, "id"))
+	groupID, err := uuid.FromString(pathParam(r, "id"))
 	if err != nil {
 		http.Error(w, "invalid group id", http.StatusBadRequest)
 		return
@@ -252,7 +252,7 @@ func (h *EventHandler) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, err := uuid.Parse(pathParam(r, "id"))
+	id, err := uuid.FromString(pathParam(r, "id"))
 	if err != nil {
 		http.Error(w, "invalid event id", http.StatusBadRequest)
 		return
@@ -323,7 +323,7 @@ func (h *EventHandler) DeleteEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, err := uuid.Parse(pathParam(r, "id"))
+	id, err := uuid.FromString(pathParam(r, "id"))
 	if err != nil {
 		http.Error(w, "invalid event id", http.StatusBadRequest)
 		return
@@ -374,7 +374,7 @@ func (h *EventHandler) CreateEventResponse(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	eventID, err := uuid.Parse(pathParam(r, "id"))
+	eventID, err := uuid.FromString(pathParam(r, "id"))
 	if err != nil {
 		http.Error(w, "invalid event id", http.StatusBadRequest)
 		return
@@ -404,7 +404,7 @@ func (h *EventHandler) CreateEventResponse(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	userID, err := uuid.Parse(userIDStr)
+	userID, err := uuid.FromString(userIDStr)
 	if err != nil {
 		http.Error(w, "invalid user id", http.StatusBadRequest)
 		return
@@ -433,7 +433,7 @@ func (h *EventHandler) GetEventResponses(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	eventID, err := uuid.Parse(pathParam(r, "id"))
+	eventID, err := uuid.FromString(pathParam(r, "id"))
 	if err != nil {
 		http.Error(w, "invalid event id", http.StatusBadRequest)
 		return
@@ -456,7 +456,7 @@ func (h *EventHandler) DeleteEventResponse(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	eventID, err := uuid.Parse(pathParam(r, "id"))
+	eventID, err := uuid.FromString(pathParam(r, "id"))
 	if err != nil {
 		http.Error(w, "invalid event id", http.StatusBadRequest)
 		return
@@ -469,7 +469,7 @@ func (h *EventHandler) DeleteEventResponse(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	userID, err := uuid.Parse(userIDStr)
+	userID, err := uuid.FromString(userIDStr)
 	if err != nil {
 		http.Error(w, "invalid user id", http.StatusBadRequest)
 		return

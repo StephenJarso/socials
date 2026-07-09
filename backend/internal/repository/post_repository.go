@@ -6,7 +6,7 @@ import (
 
 	"backend/internal/models"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // sqlitePostRepository implements the interface for SQLite
@@ -155,33 +155,46 @@ func (r *sqlitePostRepository) GetRecipients(ctx context.Context, postID uuid.UU
 	return recipients, nil
 }
 
-func (r *sqlitePostRepository) GetFeedPosts(ctx context.Context, userIDs []uuid.UUID, limit, offset int) ([]models.Post, error) {
-	if len(userIDs) == 0 {
-		return []models.Post{}, nil
-	}
-
+func (r *sqlitePostRepository) GetFeedPosts(ctx context.Context, viewerID uuid.UUID, userIDs []uuid.UUID, limit, offset int) ([]models.Post, error) {
 	placeholders := ""
-	args := []interface{}{}
-	for i, id := range userIDs {
+	for i := range userIDs {
 		if i > 0 {
 			placeholders += ","
 		}
 		placeholders += "?"
-		args = append(args, id)
 	}
 
-	query := `SELECT id, author_id, content, image_path, privacy_setting, group_id, created_at, updated_at, deleted_at
-		FROM posts
-		WHERE group_id IS NULL
-		AND author_id IN (` + placeholders + `)
-		AND (
-			privacy_setting = 'public'
-			OR privacy_setting = 'almost_private'
-			OR privacy_setting = 'private'
-		)
-		ORDER BY created_at DESC
-		LIMIT ? OFFSET ?`
-	args = append(args, limit, offset)
+	var query string
+	var args []interface{}
+
+	if len(userIDs) > 0 {
+		query = `SELECT id, author_id, content, image_path, privacy_setting, group_id, created_at, updated_at, deleted_at
+			FROM posts
+			WHERE group_id IS NULL
+			AND (
+				privacy_setting = 'public'
+				OR author_id = ?
+				OR (privacy_setting = 'almost_private' AND author_id IN (` + placeholders + `))
+				OR (privacy_setting = 'private' AND id IN (SELECT post_id FROM post_recipients WHERE user_id = ?))
+			)`
+		args = append(args, viewerID)
+		for _, id := range userIDs {
+			args = append(args, id)
+		}
+		args = append(args, viewerID, limit, offset)
+	} else {
+		query = `SELECT id, author_id, content, image_path, privacy_setting, group_id, created_at, updated_at, deleted_at
+			FROM posts
+			WHERE group_id IS NULL
+			AND (
+				privacy_setting = 'public'
+				OR author_id = ?
+				OR (privacy_setting = 'private' AND id IN (SELECT post_id FROM post_recipients WHERE user_id = ?))
+			)`
+		args = append(args, viewerID, viewerID, limit, offset)
+	}
+
+	query += ` ORDER BY created_at DESC LIMIT ? OFFSET ?`
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {

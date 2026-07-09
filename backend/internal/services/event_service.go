@@ -7,7 +7,7 @@ import (
 	"backend/internal/repository"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // EventService handles event business logic
@@ -26,7 +26,7 @@ func NewEventService(eventRepo repository.EventRepository, eventResponseRepo rep
 
 // CreateEvent creates a new event
 func (s *EventService) CreateEvent(ctx context.Context, event *models.Event) error {
-	event.ID = uuid.New()
+	event.ID = uuid.Must(uuid.NewV4())
 	event.CreatedAt = time.Now()
 	event.UpdatedAt = time.Now()
 	return s.eventRepo.Create(ctx, event)
@@ -75,7 +75,7 @@ func (s *EventService) CreateEventResponse(ctx context.Context, response *models
 		return s.eventResponseRepo.Update(ctx, response)
 	}
 	
-	response.ID = uuid.New()
+	response.ID = uuid.Must(uuid.NewV4())
 	response.CreatedAt = time.Now()
 	response.UpdatedAt = time.Now()
 	return s.eventResponseRepo.Create(ctx, response)

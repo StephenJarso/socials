@@ -11,7 +11,7 @@ import (
 	"backend/internal/services"
 	"backend/internal/websocket"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // followRequestPayload is used to accept a target user id when not provided in the URL.
@@ -37,7 +37,7 @@ func FollowHandler(db *sql.DB, svc *services.FollowService, hub *websocket.Hub) 
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		actorID, err := uuid.Parse(actorStr)
+		actorID, err := uuid.FromString(actorStr)
 		if err != nil {
 			http.Error(w, "invalid user id", http.StatusBadRequest)
 			return
@@ -61,7 +61,7 @@ func FollowHandler(db *sql.DB, svc *services.FollowService, hub *websocket.Hub) 
 			}
 			targetID = p.TargetID
 		} else {
-			targetID, err = uuid.Parse(targetStr)
+			targetID, err = uuid.FromString(targetStr)
 			if err != nil {
 				http.Error(w, "invalid target id", http.StatusBadRequest)
 				return
@@ -98,7 +98,7 @@ func FollowHandler(db *sql.DB, svc *services.FollowService, hub *websocket.Hub) 
 			}
 
 			// Send new follower notification
-			notificationID := uuid.New().String()
+			notificationID := uuid.Must(uuid.NewV4()).String()
 			notificationMsg := actorName + " started following you."
 			_, _ = db.ExecContext(r.Context(), `
 				INSERT INTO notifications (id, recipient_id, initiator_id, type, reference_id, message, is_read, created_at)
@@ -137,7 +137,7 @@ func FollowHandler(db *sql.DB, svc *services.FollowService, hub *websocket.Hub) 
 			}
 
 			// Send follow request notification
-			notificationID := uuid.New().String()
+			notificationID := uuid.Must(uuid.NewV4()).String()
 			notificationMsg := actorName + " sent you a follow request."
 			_, _ = db.ExecContext(r.Context(), `
 				INSERT INTO notifications (id, recipient_id, initiator_id, type, reference_id, message, is_read, created_at)
@@ -179,7 +179,7 @@ func UnfollowHandler(svc *services.FollowService) http.HandlerFunc {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		actorID, err := uuid.Parse(actorStr)
+		actorID, err := uuid.FromString(actorStr)
 		if err != nil {
 			http.Error(w, "invalid user id", http.StatusBadRequest)
 			return
@@ -202,7 +202,7 @@ func UnfollowHandler(svc *services.FollowService) http.HandlerFunc {
 			}
 			targetID = p.TargetID
 		} else {
-			targetID, err = uuid.Parse(targetStr)
+			targetID, err = uuid.FromString(targetStr)
 			if err != nil {
 				http.Error(w, "invalid target id", http.StatusBadRequest)
 				return
@@ -236,7 +236,7 @@ func ProfileHandler(db *sql.DB, svc *services.UserService, followSvc *services.F
 				return
 			}
 
-			id, err := uuid.Parse(idStr)
+			id, err := uuid.FromString(idStr)
 			if err != nil {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"message": "invalid id"})
 				return
@@ -261,7 +261,7 @@ func ProfileHandler(db *sql.DB, svc *services.UserService, followSvc *services.F
 				isRequested bool
 			)
 			if actorStr != "" {
-				if aid, err := uuid.Parse(actorStr); err == nil {
+				if aid, err := uuid.FromString(actorStr); err == nil {
 					actorID = aid
 					isOwner = (actorID == user.ID)
 					if !isOwner && followSvc != nil {
@@ -346,7 +346,7 @@ func ProfileHandler(db *sql.DB, svc *services.UserService, followSvc *services.F
 				writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "unauthorized"})
 				return
 			}
-			actorID, err := uuid.Parse(actorStr)
+			actorID, err := uuid.FromString(actorStr)
 			if err != nil {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"message": "invalid user id"})
 				return
@@ -377,7 +377,7 @@ func ProfileHandler(db *sql.DB, svc *services.UserService, followSvc *services.F
 			if payload.AvatarImageID != nil {
 				if *payload.AvatarImageID == "" {
 					// handle empty string if needed
-				} else if aid, err := uuid.Parse(*payload.AvatarImageID); err == nil {
+				} else if aid, err := uuid.FromString(*payload.AvatarImageID); err == nil {
 					upd.AvatarImageID = &aid
 				} else {
 					writeJSON(w, http.StatusBadRequest, map[string]string{"message": "invalid avatar image id"})
@@ -387,7 +387,7 @@ func ProfileHandler(db *sql.DB, svc *services.UserService, followSvc *services.F
 			if payload.CoverImageID != nil {
 				if *payload.CoverImageID == "" {
 					// handle empty string if needed
-				} else if cid, err := uuid.Parse(*payload.CoverImageID); err == nil {
+				} else if cid, err := uuid.FromString(*payload.CoverImageID); err == nil {
 					upd.CoverImageID = &cid
 				} else {
 					writeJSON(w, http.StatusBadRequest, map[string]string{"message": "invalid cover image id"})
@@ -451,7 +451,7 @@ func ToggleVisibilityHandler(svc *services.UserService) http.HandlerFunc {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "unauthorized"})
 			return
 		}
-		actorID, err := uuid.Parse(actorStr)
+		actorID, err := uuid.FromString(actorStr)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"message": "invalid user id"})
 			return
@@ -485,7 +485,7 @@ func DiscoverUsersHandler(db *sql.DB, followSvc *services.FollowService) http.Ha
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		actorID, err := uuid.Parse(actorStr)
+		actorID, err := uuid.FromString(actorStr)
 		if err != nil {
 			http.Error(w, "invalid user id", http.StatusBadRequest)
 			return
@@ -529,7 +529,7 @@ func DiscoverUsersHandler(db *sql.DB, followSvc *services.FollowService) http.Ha
 				continue
 			}
 
-			userUUID, err := uuid.Parse(id.String)
+			userUUID, err := uuid.FromString(id.String)
 			if err != nil {
 				continue
 			}
@@ -590,13 +590,13 @@ func GetFollowersHandler(db *sql.DB, followSvc *services.FollowService) http.Han
 			uidStr = viewerIDStr
 		}
 
-		userID, err := uuid.Parse(uidStr)
+		userID, err := uuid.FromString(uidStr)
 		if err != nil {
 			http.Error(w, "invalid user id", http.StatusBadRequest)
 			return
 		}
 
-		viewerID, err := uuid.Parse(viewerIDStr)
+		viewerID, err := uuid.FromString(viewerIDStr)
 		if err != nil {
 			http.Error(w, "invalid user id", http.StatusBadRequest)
 			return
@@ -670,13 +670,13 @@ func GetFollowingHandler(db *sql.DB, followSvc *services.FollowService) http.Han
 			uidStr = viewerIDStr
 		}
 
-		userID, err := uuid.Parse(uidStr)
+		userID, err := uuid.FromString(uidStr)
 		if err != nil {
 			http.Error(w, "invalid user id", http.StatusBadRequest)
 			return
 		}
 
-		viewerID, err := uuid.Parse(viewerIDStr)
+		viewerID, err := uuid.FromString(viewerIDStr)
 		if err != nil {
 			http.Error(w, "invalid user id", http.StatusBadRequest)
 			return
@@ -746,7 +746,7 @@ func FollowStatusHandler(svc *services.FollowService) http.HandlerFunc {
 			return
 		}
 
-		actorID, err := uuid.Parse(actorStr)
+		actorID, err := uuid.FromString(actorStr)
 		if err != nil {
 			http.Error(w, "invalid user id", http.StatusBadRequest)
 			return
@@ -766,7 +766,7 @@ func FollowStatusHandler(svc *services.FollowService) http.HandlerFunc {
 			}
 			targetID = p.TargetID
 		} else {
-			targetID, err = uuid.Parse(targetStr)
+			targetID, err = uuid.FromString(targetStr)
 			if err != nil {
 				http.Error(w, "invalid target id", http.StatusBadRequest)
 				return
@@ -792,7 +792,7 @@ func AcceptFollowRequestHandler(db *sql.DB, svc *services.FollowService, hub *we
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		loggedInUserID, err := uuid.Parse(loggedInUserStr)
+		loggedInUserID, err := uuid.FromString(loggedInUserStr)
 		if err != nil {
 			http.Error(w, "invalid user id", http.StatusBadRequest)
 			return
@@ -803,7 +803,7 @@ func AcceptFollowRequestHandler(db *sql.DB, svc *services.FollowService, hub *we
 			http.Error(w, "missing follower id", http.StatusBadRequest)
 			return
 		}
-		followerID, err := uuid.Parse(followerStr)
+		followerID, err := uuid.FromString(followerStr)
 		if err != nil {
 			http.Error(w, "invalid follower id", http.StatusBadRequest)
 			return
@@ -824,7 +824,7 @@ func AcceptFollowRequestHandler(db *sql.DB, svc *services.FollowService, hub *we
 			loggedInUserName = *loggedInUserNickname
 		}
 
-		notificationID := uuid.New().String()
+		notificationID := uuid.Must(uuid.NewV4()).String()
 		notificationMsg := loggedInUserName + " accepted your follow request."
 		_, _ = db.ExecContext(r.Context(), `
 			INSERT INTO notifications (id, recipient_id, initiator_id, type, reference_id, message, is_read, created_at)
@@ -862,7 +862,7 @@ func DeclineFollowRequestHandler(svc *services.FollowService) http.HandlerFunc {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		loggedInUserID, err := uuid.Parse(loggedInUserStr)
+		loggedInUserID, err := uuid.FromString(loggedInUserStr)
 		if err != nil {
 			http.Error(w, "invalid user id", http.StatusBadRequest)
 			return
@@ -873,7 +873,7 @@ func DeclineFollowRequestHandler(svc *services.FollowService) http.HandlerFunc {
 			http.Error(w, "missing follower id", http.StatusBadRequest)
 			return
 		}
-		followerID, err := uuid.Parse(followerStr)
+		followerID, err := uuid.FromString(followerStr)
 		if err != nil {
 			http.Error(w, "invalid follower id", http.StatusBadRequest)
 			return
@@ -896,7 +896,7 @@ func ListFollowRequestsHandler(db *sql.DB, svc *services.FollowService) http.Han
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		loggedInUserID, err := uuid.Parse(loggedInUserStr)
+		loggedInUserID, err := uuid.FromString(loggedInUserStr)
 		if err != nil {
 			http.Error(w, "invalid user id", http.StatusBadRequest)
 			return

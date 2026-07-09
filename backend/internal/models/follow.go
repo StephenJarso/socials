@@ -4,7 +4,7 @@ import (
     "time"
     "errors"
 
-    "github.com/google/uuid"
+    "github.com/gofrs/uuid"
 )
 
 // Follow represents an active follow relationship between users

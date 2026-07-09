@@ -9,7 +9,7 @@ import (
 	"backend/internal/repository"
 	"backend/internal/websocket"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // CommentService defines the interface for comment-related business logic
@@ -99,7 +99,7 @@ func (s *commentService) CreateComment(ctx context.Context, postID, userID uuid.
 
 	now := time.Now()
 	comment := &models.Comment{
-		ID:        uuid.New(),
+		ID:        uuid.Must(uuid.NewV4()),
 		PostID:    postID,
 		UserID:    userID,
 		Content:   req.Content,

@@ -12,7 +12,7 @@ import (
 
 	"backend/internal/models"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 	"golang.org/x/crypto/bcrypt"
 	"github.com/golang-jwt/jwt/v4"
 )
@@ -31,6 +31,7 @@ type RegisterUserInput struct {
 	Nickname    string
 	AboutMe     string
 	IsPublic    bool
+	Avatar      string
 }
 
 func ValidatePassword(password string) []string {
@@ -107,7 +108,7 @@ func RegisterUser(ctx context.Context, db *sql.DB, input RegisterUserInput) (mod
 
 	now := time.Now().UTC()
 	user = models.User{
-		ID:           uuid.New(),
+		ID:           uuid.Must(uuid.NewV4()),
 		Email:        input.Email,
 		PasswordHash: string(hashedPassword),
 		FirstName:    input.FirstName,
@@ -124,7 +125,13 @@ func RegisterUser(ctx context.Context, db *sql.DB, input RegisterUserInput) (mod
 		user.AboutMe = &input.AboutMe
 	}
 
-	_, err = db.ExecContext(
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return models.User{}, err
+	}
+	defer tx.Rollback()
+
+	_, err = tx.ExecContext(
 		ctx,
 		`INSERT INTO users (
 			id, email, password_hash, first_name, last_name, nickname, date_of_birth,
@@ -147,6 +154,30 @@ func RegisterUser(ctx context.Context, db *sql.DB, input RegisterUserInput) (mod
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
 			return models.User{}, ErrEmailAlreadyExists
 		}
+		return models.User{}, err
+	}
+
+	if input.Avatar != "" {
+		avatarImageID := uuid.Must(uuid.NewV4())
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO images (id, user_id, image_url, created_at)
+			VALUES (?, ?, ?, ?)
+		`, avatarImageID.String(), user.ID.String(), input.Avatar, now)
+		if err != nil {
+			return models.User{}, err
+		}
+
+		_, err = tx.ExecContext(ctx, `
+			UPDATE users SET avatar_image_id = ? WHERE id = ?
+		`, avatarImageID.String(), user.ID.String())
+		if err != nil {
+			return models.User{}, err
+		}
+
+		user.AvatarImageID = &avatarImageID
+	}
+
+	if err := tx.Commit(); err != nil {
 		return models.User{}, err
 	}
 
@@ -186,12 +217,12 @@ func GenerateJWT(userID uuid.UUID) (string, error) {
 
 func StartSession(db *sql.DB, userID string) (models.Session, error) {
 	session := models.Session{
-		ID:        uuid.New(),
+		ID:        uuid.Must(uuid.NewV4()),
 		ExpiresAt: time.Now().UTC().Add(7 * 24 * time.Hour),
 		CreatedAt: time.Now().UTC(),
 	}
 
-	parsedUserID, err := uuid.Parse(userID)
+	parsedUserID, err := uuid.FromString(userID)
 	if err != nil {
 		return session, err
 	}
@@ -223,11 +254,11 @@ func GetSessionFromDB(db *sql.DB, sessionID string) (models.Session, error) {
 		return session, err
 	}
 
-	session.ID, err = uuid.Parse(id)
+	session.ID, err = uuid.FromString(id)
 	if err != nil {
 		return session, err
 	}
-	session.UserID, err = uuid.Parse(userID)
+	session.UserID, err = uuid.FromString(userID)
 	if err != nil {
 		return session, err
 	}

@@ -10,7 +10,7 @@ import (
 	"backend/internal/models"
 	"backend/internal/services"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // CommentHandler handles all comment-related HTTP requests
@@ -48,13 +48,13 @@ func (h *CommentHandler) GetComments(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	postIDUUID, err := uuid.Parse(postID)
+	postIDUUID, err := uuid.FromString(postID)
 	if err != nil {
 		http.Error(w, "invalid post id", http.StatusBadRequest)
 		return
 	}
 
-	userID, err := uuid.Parse(userIDStr)
+	userID, err := uuid.FromString(userIDStr)
 	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
@@ -106,13 +106,13 @@ func (h *CommentHandler) AddComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userID, err := uuid.Parse(userIDStr)
+	userID, err := uuid.FromString(userIDStr)
 	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 
-	postIDUUID, err := uuid.Parse(postID)
+	postIDUUID, err := uuid.FromString(postID)
 	if err != nil {
 		http.Error(w, "invalid post id", http.StatusBadRequest)
 		return
@@ -157,7 +157,7 @@ func (h *CommentHandler) AddComment(w http.ResponseWriter, r *http.Request) {
 
 	var parentID *uuid.UUID
 	if req.ParentID != nil && *req.ParentID != "" {
-		parsedParentID, err := uuid.Parse(*req.ParentID)
+		parsedParentID, err := uuid.FromString(*req.ParentID)
 		if err != nil {
 			http.Error(w, "invalid parent_id", http.StatusBadRequest)
 			return
@@ -199,13 +199,13 @@ func (h *CommentHandler) AddCommentReaction(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	userID, err := uuid.Parse(userIDStr)
+	userID, err := uuid.FromString(userIDStr)
 	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 
-	commentIDUUID, err := uuid.Parse(commentID)
+	commentIDUUID, err := uuid.FromString(commentID)
 	if err != nil {
 		http.Error(w, "invalid comment id", http.StatusBadRequest)
 		return
@@ -243,13 +243,13 @@ func (h *CommentHandler) RemoveCommentReaction(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	userID, err := uuid.Parse(userIDStr)
+	userID, err := uuid.FromString(userIDStr)
 	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 
-	commentIDUUID, err := uuid.Parse(commentID)
+	commentIDUUID, err := uuid.FromString(commentID)
 	if err != nil {
 		http.Error(w, "invalid comment id", http.StatusBadRequest)
 		return

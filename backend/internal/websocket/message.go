@@ -3,7 +3,7 @@ package websocket
 import (
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // WSMessage is the JSON payload exchanged over the socket.

@@ -2,7 +2,7 @@ package models
 
 import (
     "time"
-    "github.com/google/uuid"
+    "github.com/gofrs/uuid"
 )
 
 // Session represents a user's login session (cookie-based)

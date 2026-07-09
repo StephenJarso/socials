@@ -10,7 +10,7 @@ import (
 	"backend/internal/services"
 	"backend/internal/websocket"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 type GroupHandler struct {
@@ -110,17 +110,14 @@ func (h *GroupHandler) CreateGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	privacy := req.Privacy
-	if privacy == "" {
-		privacy = "public"
-	}
+	privacy := "private"
 
 	var coverImageID interface{}
 	if req.CoverImageID != "" {
 		coverImageID = req.CoverImageID
 	}
 
-	groupID := uuid.New().String()
+	groupID := uuid.Must(uuid.NewV4()).String()
 	now := time.Now().UTC()
 
 	tx, err := h.db.BeginTx(r.Context(), nil)
@@ -140,7 +137,7 @@ func (h *GroupHandler) CreateGroup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Creator becomes admin member
-	memberID := uuid.New().String()
+	memberID := uuid.Must(uuid.NewV4()).String()
 	_, err = tx.ExecContext(r.Context(), `
 		INSERT INTO group_members (id, group_id, user_id, role, joined_at)
 		VALUES (?, ?, ?, 'admin', ?)
@@ -271,10 +268,7 @@ func (h *GroupHandler) UpdateGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	privacy := req.Privacy
-	if privacy == "" {
-		privacy = "public"
-	}
+	privacy := "private"
 
 	var coverImageID interface{}
 	if req.CoverImageID != "" {
@@ -388,9 +382,9 @@ func (h *GroupHandler) JoinGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// If group is private, send join request instead of joining instantly
-	if privacy == "private" {
-		invitationID := uuid.New().String()
+	// All groups are private -> send join request instead of joining instantly
+	if true {
+		invitationID := uuid.Must(uuid.NewV4()).String()
 		_, err = h.db.ExecContext(r.Context(), `
 			INSERT INTO group_invitations (id, group_id, inviter_id, invitee_id, status, created_at, updated_at)
 			VALUES (?, ?, ?, ?, 'pending', datetime('now'), datetime('now'))
@@ -412,14 +406,14 @@ func (h *GroupHandler) JoinGroup(w http.ResponseWriter, r *http.Request) {
 			requesterName = *nickname
 		}
 
-		notificationID := uuid.New().String()
+		notificationID := uuid.Must(uuid.NewV4()).String()
 		notificationMsg := requesterName + " requested to join your group " + groupTitle
 		_, _ = h.db.ExecContext(r.Context(), `
 			INSERT INTO notifications (id, recipient_id, initiator_id, type, reference_id, message, is_read, created_at)
 			VALUES (?, ?, ?, 'group_join_request', ?, ?, 0, datetime('now'))
 		`, notificationID, creatorID, userIDStr, invitationID, notificationMsg)
 
-		if creatorUUID, err := uuid.Parse(creatorID); err == nil {
+		if creatorUUID, err := uuid.FromString(creatorID); err == nil {
 			wsMsg := websocket.WebSocketMessage{
 				Type: "notification",
 				Data: map[string]any{
@@ -447,7 +441,7 @@ func (h *GroupHandler) JoinGroup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Public group -> join instantly
-	memberID := uuid.New().String()
+	memberID := uuid.Must(uuid.NewV4()).String()
 	_, err = h.db.ExecContext(r.Context(), `
 		INSERT INTO group_members (id, group_id, user_id, role, joined_at)
 		VALUES (?, ?, ?, 'member', datetime('now'))
@@ -617,7 +611,7 @@ func (h *GroupHandler) CreateGroupInvitation(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	invitationID := uuid.New().String()
+	invitationID := uuid.Must(uuid.NewV4()).String()
 	_, err = h.db.ExecContext(r.Context(), `
 		INSERT INTO group_invitations (id, group_id, inviter_id, invitee_id, status, created_at, updated_at)
 		VALUES (?, ?, ?, ?, 'pending', datetime('now'), datetime('now'))
@@ -639,14 +633,14 @@ func (h *GroupHandler) CreateGroupInvitation(w http.ResponseWriter, r *http.Requ
 		inviterName = *nickname
 	}
 
-	notificationID := uuid.New().String()
+	notificationID := uuid.Must(uuid.NewV4()).String()
 	notificationMsg := inviterName + " invited you to join the group " + groupTitle
 	_, _ = h.db.ExecContext(r.Context(), `
 		INSERT INTO notifications (id, recipient_id, initiator_id, type, reference_id, message, is_read, created_at)
 		VALUES (?, ?, ?, 'group_invitation', ?, ?, 0, datetime('now'))
 	`, notificationID, req.InviteeID, userIDStr, invitationID, notificationMsg)
 
-	if recipientUUID, err := uuid.Parse(req.InviteeID); err == nil {
+	if recipientUUID, err := uuid.FromString(req.InviteeID); err == nil {
 		wsMsg := websocket.WebSocketMessage{
 			Type: "notification",
 			Data: map[string]any{
@@ -717,7 +711,7 @@ func (h *GroupHandler) RespondToInvitation(w http.ResponseWriter, r *http.Reques
 	}
 
 	if req.Accept {
-		memberID := uuid.New().String()
+		memberID := uuid.Must(uuid.NewV4()).String()
 		_, err = tx.ExecContext(r.Context(), `
 			INSERT OR IGNORE INTO group_members (id, group_id, user_id, role, joined_at)
 			VALUES (?, ?, ?, 'member', datetime('now'))
@@ -864,7 +858,7 @@ func (h *GroupHandler) RespondToJoinRequest(w http.ResponseWriter, r *http.Reque
 	}
 
 	if req.Approve {
-		memberID := uuid.New().String()
+		memberID := uuid.Must(uuid.NewV4()).String()
 		_, err = tx.ExecContext(r.Context(), `
 			INSERT OR IGNORE INTO group_members (id, group_id, user_id, role, joined_at)
 			VALUES (?, ?, ?, 'member', datetime('now'))
@@ -994,7 +988,7 @@ func (h *GroupHandler) CreateGroupPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	postID := uuid.New().String()
+	postID := uuid.Must(uuid.NewV4()).String()
 	now := time.Now().UTC()
 
 	_, err = h.db.ExecContext(r.Context(), `
@@ -1149,7 +1143,7 @@ func (h *GroupHandler) SendGroupMessage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	msgID := uuid.New().String()
+	msgID := uuid.Must(uuid.NewV4()).String()
 	now := time.Now().UTC()
 
 	_, err = h.db.ExecContext(r.Context(), `
@@ -1205,7 +1199,7 @@ func (h *GroupHandler) SendGroupMessage(w http.ResponseWriter, r *http.Request) 
 
 	// Broadcast via WebSocket to group room
 	if h.hub != nil {
-		groupUUID, err := uuid.Parse(groupID)
+		groupUUID, err := uuid.FromString(groupID)
 		if err == nil {
 			msgResOther := msgRes
 			msgResOther.Self = false

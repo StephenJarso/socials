@@ -5,7 +5,7 @@ import (
 	"log"
 	"sync"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // WebSocketMessage represents a message to be published
