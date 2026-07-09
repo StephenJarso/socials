@@ -1,6 +1,7 @@
 package handlers
 
 import (
+        "bytes"
 	"net/http"
 	"net/http/httptest"
 	"testing"
