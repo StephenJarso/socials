@@ -11,6 +11,7 @@ export default function GroupChatPanel({ groupId, isOpen }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [text, setText] = useState('')
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false)
   const scrollerRef = useRef(null)
 
   useEffect(() => {
@@ -42,7 +43,14 @@ export default function GroupChatPanel({ groupId, isOpen }) {
 
   useEffect(() => {
     const unsubscribe = onMessage((msg) => {
-      if (msg && msg.group_id === groupId) {
+      if (!msg) return
+      if (msg.type === 'message_reaction') {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === msg.data.message_id ? { ...m, reactions: msg.data.reactions } : m
+          )
+        )
+      } else if (msg.group_id === groupId) {
         setMessages((m) => [...m, msg.message || msg])
         setTimeout(
           () => scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight }),
@@ -77,14 +85,42 @@ export default function GroupChatPanel({ groupId, isOpen }) {
         ))}
       </div>
 
-      <form onSubmit={submit} className="flex gap-2">
+      <form onSubmit={submit} className="flex gap-2 items-center relative">
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+            className="p-2 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 transition text-lg"
+            title="Add Emoji"
+          >
+            😀
+          </button>
+          {showEmojiPicker && (
+            <div className="absolute bottom-12 left-0 z-50 grid grid-cols-5 gap-1 rounded-xl border border-gray-200 bg-white p-2 shadow-xl w-44">
+              {['😀', '😂', '🤣', '😍', '😊', '😭', '👍', '👎', '🔥', '❤️', '🎉', '🚀', '👀', '✨', '👏'].map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => {
+                    setText((prev) => prev + emoji)
+                    setShowEmojiPicker(false)
+                  }}
+                  className="h-8 w-8 text-lg hover:bg-gray-100 rounded-lg flex items-center justify-center transition"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
           className="flex-1 rounded border p-2"
           placeholder="Write a message..."
         />
-        <button className="rounded bg-blue-600 px-3 py-1 text-white">Send</button>
+        <button className="rounded bg-blue-600 px-3 py-2 text-white">Send</button>
       </form>
     </div>
   )
