@@ -61,9 +61,9 @@ func (s *NotificationService) ListForUser(ctx context.Context, recipientID uuid.
 		var (
 			idStr, recipientStr, ntype, createdAtStr string
 			initiatorStr, referenceIDStr, messageStr sql.NullString
-			isReadInt                                int
+			isRead                                   bool
 		)
-		if err := rows.Scan(&idStr, &recipientStr, &initiatorStr, &ntype, &referenceIDStr, &messageStr, &isReadInt, &createdAtStr); err != nil {
+		if err := rows.Scan(&idStr, &recipientStr, &initiatorStr, &ntype, &referenceIDStr, &messageStr, &isRead, &createdAtStr); err != nil {
 			return nil, err
 		}
 		id, _ := uuid.Parse(idStr)
@@ -94,7 +94,7 @@ func (s *NotificationService) ListForUser(ctx context.Context, recipientID uuid.
 			Type:        ntype,
 			ReferenceID: refID,
 			Message:     msg,
-			IsRead:      isReadInt != 0,
+			IsRead:      isRead,
 			CreatedAt:   createdAt,
 		})
 	}
@@ -113,4 +113,11 @@ func boolToInt(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// CountUnread returns the number of unread notifications for a user.
+func (s *NotificationService) CountUnread(ctx context.Context, recipientID uuid.UUID) (int, error) {
+	var count int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM notifications WHERE recipient_id = ? AND is_read = 0`, recipientID.String()).Scan(&count)
+	return count, err
 }
