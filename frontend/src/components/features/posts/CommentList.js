@@ -3,12 +3,14 @@
 
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import Avatar from '@/components/ui/Avatar'
+import { useAuth } from '@/hooks/useAuth'
 import { getComments, createComment, addCommentReaction, removeCommentReaction } from '@/lib/apiClient'
 
 const INITIAL_DISPLAY_COUNT = 3
 const COMMENTS_PER_PAGE = 20
 
 function CommentItem({ comment, postId, depth = 0, onReplyAdded, onReactionChange }) {
+  const { user } = useAuth()
   const [showReplyForm, setShowReplyForm] = useState(false)
   const [replyText, setReplyText] = useState('')
   const [replySubmitting, setReplySubmitting] = useState(false)
@@ -92,6 +94,7 @@ function CommentItem({ comment, postId, depth = 0, onReplyAdded, onReactionChang
     <div className="flex gap-3 mt-4 first:mt-0 relative group">
       <Avatar
         src={comment.authorAvatar}
+        name={comment.authorName}
         alt={comment.authorName}
         fallback={comment.authorName?.[0]?.toUpperCase() || '?'}
         size={depth > 0 ? 'xs' : 'sm'}
@@ -147,7 +150,11 @@ function CommentItem({ comment, postId, depth = 0, onReplyAdded, onReactionChang
           <div className="mt-3 pl-2 border-l-2 border-blue-500/20 ml-2">
             <form onSubmit={handleReplySubmit}>
               <div className="flex gap-2.5">
-                <Avatar src={null} alt="You" fallback="U" size="xs" />
+                <Avatar
+                  src={user?.avatar_url}
+                  name={[user?.first_name, user?.last_name].filter(Boolean).join(' ').trim() || user?.username || user?.nickname || 'You'}
+                  size="xs"
+                />
                 <div className="flex-1">
                   <textarea
                     value={replyText}

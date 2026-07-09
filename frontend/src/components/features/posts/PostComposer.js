@@ -2,9 +2,11 @@
 
 import React, { useState, useRef, useEffect } from 'react'
 import Avatar from '@/components/ui/Avatar'
+import { useAuth } from '@/hooks/useAuth'
 import { createPost, uploadImage, getUserFollowers } from '@/lib/apiClient'
 
 export default function PostComposer({ onPostCreated }) {
+  const { user } = useAuth()
   const [content, setContent] = useState('')
   const [privacy, setPrivacy] = useState('public')
   const [imageFile, setImageFile] = useState(null)
@@ -108,7 +110,11 @@ export default function PostComposer({ onPostCreated }) {
     <form onSubmit={handleSubmit} className="rounded-2xl border border-gray-100 bg-white shadow-sm transition-all duration-200">
       <div className="p-4">
         <div className="flex gap-3">
-          <Avatar src={null} alt="You" fallback="U" size="lg" />
+          <Avatar
+            src={user?.avatar_url}
+            name={[user?.first_name, user?.last_name].filter(Boolean).join(' ').trim() || user?.username || user?.nickname || 'You'}
+            size="lg"
+          />
           <div className="flex-1">
             <textarea
               ref={textareaRef}

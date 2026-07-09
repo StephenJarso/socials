@@ -5,10 +5,12 @@ import React, { useState, useCallback } from 'react'
 import Link from 'next/link'
 import { getTokenFromCookie } from '@/lib/utils'
 import Avatar from '@/components/ui/Avatar'
+import { useAuth } from '@/hooks/useAuth'
 import { createComment, uploadImage, deletePost, getCurrentUser } from '@/lib/apiClient'
 import CommentList from '@/components/features/posts/CommentList'
 
 export default function PostCard({ post, onReactionChange, onCommentAdded, commentPreview, currentUserId, onPostDeleted }) {
+  const { user } = useAuth()
   const {
     authorName = 'Anonymous User',
     authorAvatar,
@@ -214,7 +216,7 @@ export default function PostCard({ post, onReactionChange, onCommentAdded, comme
       {/* Header */}
       <div className="flex items-center justify-between p-4">
         <div className="flex items-center gap-3">
-          <Avatar src={authorAvatar} alt={authorName} fallback={authorName[0]?.toUpperCase()} size="lg" />
+          <Avatar src={authorAvatar} name={authorName} alt={authorName} fallback={authorName[0]?.toUpperCase()} size="lg" />
           <div>
             <h4 className="text-sm font-semibold text-gray-900">{authorName}</h4>
             <div className="flex items-center gap-2 text-xs text-gray-500">
@@ -333,6 +335,7 @@ export default function PostCard({ post, onReactionChange, onCommentAdded, comme
               <div key={comment.id} className="flex gap-3">
                 <Avatar
                   src={comment.authorAvatar}
+                  name={comment.authorName}
                   alt={comment.authorName}
                   fallback={comment.authorName?.[0]?.toUpperCase() || '?'}
                   size="sm"
@@ -395,7 +398,11 @@ export default function PostCard({ post, onReactionChange, onCommentAdded, comme
         <div className="border-t border-gray-100 p-4">
           <form onSubmit={handleCommentSubmit}>
             <div className="flex gap-3">
-              <Avatar src={null} alt="You" fallback="U" size="md" />
+              <Avatar
+                src={user?.avatar_url}
+                name={[user?.first_name, user?.last_name].filter(Boolean).join(' ').trim() || user?.username || user?.nickname || 'You'}
+                size="md"
+              />
               <div className="flex-1">
                 <textarea
                   value={commentText}
