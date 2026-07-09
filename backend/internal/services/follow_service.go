@@ -1,21 +1,26 @@
 package services
 
 import (
+	"context"
 	"database/sql"
 	"log"
 
 	"github.com/google/uuid"
+
+	"backend/internal/models"
 )
 
 // FollowService manages follow relationships in SQLite database.
 type FollowService struct {
 	db *sql.DB
+	ns *NotificationService
 }
 
 // NewFollowService creates a FollowService.
-func NewFollowService(db *sql.DB) *FollowService {
+func NewFollowService(db *sql.DB, notificationService *NotificationService) *FollowService {
 	return &FollowService{
 		db: db,
+		ns: notificationService,
 	}
 }
 
@@ -28,7 +33,23 @@ func (s *FollowService) Follow(follower, following uuid.UUID) error {
 		INSERT OR IGNORE INTO follows (follower_id, following_id, created_at)
 		VALUES (?, ?, datetime('now'))
 	`, follower.String(), following.String())
-	return err
+	if err != nil {
+		return err
+	}
+
+	// Create a notification for the user being followed
+	notif := models.Notification{
+		RecipientID: following,
+		Type:        "follow",
+		InitiatorID: &follower,
+		ReferenceID: follower.String(),
+		Message:     "started following you",
+	}
+	if _, err := s.ns.Create(context.Background(), notif); err != nil {
+		log.Printf("failed to create follow notification: %v", err)
+	}
+
+	return nil
 }
 
 // Unfollow removes a follow relationship. Idempotent.
