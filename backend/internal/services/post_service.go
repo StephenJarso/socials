@@ -3,6 +3,8 @@ package services
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log"
 	"time"
 
 	"backend/internal/models"
@@ -70,6 +72,7 @@ type postService struct {
 	imageRepo    repository.ImageRepository
 	groupRepo    repository.GroupRepository
 	websocketHub websocket.WebSocketHub
+	ns           *NotificationService
 }
 
 // NewPostService creates a new post service instance
@@ -80,6 +83,7 @@ func NewPostService(
 	imageRepo repository.ImageRepository,
 	groupRepo repository.GroupRepository,
 	websocketHub websocket.WebSocketHub,
+	notificationService *NotificationService,
 ) PostService {
 	return &postService{
 		postRepo:     postRepo,
@@ -88,6 +92,7 @@ func NewPostService(
 		imageRepo:    imageRepo,
 		groupRepo:    groupRepo,
 		websocketHub: websocketHub,
+		ns:           notificationService,
 	}
 }
 
@@ -325,7 +330,25 @@ func (s *postService) AddReaction(ctx context.Context, userID, postID uuid.UUID,
 		ReactionType: reactionType,
 	}
 
-	return s.reactionRepo.CreatePostReaction(ctx, reaction)
+	if err := s.reactionRepo.CreatePostReaction(ctx, reaction); err != nil {
+		return err
+	}
+
+	// Notify the post author (skip if reacting to own post)
+	if post, err := s.postRepo.GetByID(ctx, postID); err == nil && post != nil && post.UserID != userID {
+		notif := models.Notification{
+			RecipientID: post.UserID,
+			Type:        "reaction",
+			InitiatorID: &userID,
+			ReferenceID: postID.String(),
+			Message:     fmt.Sprintf("reacted to your post with %s", reactionType),
+		}
+		if _, err := s.ns.Create(ctx, notif); err != nil {
+			log.Printf("failed to create reaction notification: %v", err)
+		}
+	}
+
+	return nil
 }
 
 // RemoveReaction removes a user's reaction from a post
