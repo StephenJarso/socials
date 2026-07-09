@@ -14,8 +14,31 @@ const NotificationContext = createContext(null)
 // Normalize backend notification fields to the names the UI expects.
 function normalizeNotification(n) {
   if (!n) return n
+  let title = n.title
+  if (!title) {
+    switch (n.type) {
+      case 'follow_request':
+        title = 'Follow Request'
+        break
+      case 'group_invitation':
+        title = 'Group Invitation'
+        break
+      case 'group_join_request':
+        title = 'Group Join Request'
+        break
+      case 'event_created':
+        title = 'New Group Event'
+        break
+      case 'new_follower':
+        title = 'New Follower'
+        break
+      default:
+        title = 'Notification'
+    }
+  }
   return {
     ...n,
+    title,
     body: n.body ?? n.message,
     read: n.read ?? n.is_read,
     from_user_id: n.from_user_id ?? n.initiator_id,
@@ -55,7 +78,7 @@ export function NotificationProvider({ children }) {
 
   useEffect(() => {
     const unsubscribe = onMessage((message) => {
-      const newNotification = message?.payload || message
+      const newNotification = message?.payload || message?.data || message
       if (!newNotification) return
 
       setNotifications((prev) => [normalizeNotification(newNotification), ...prev])

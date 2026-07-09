@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import Link from 'next/link'
 
 const typeStyles = {
@@ -37,7 +37,32 @@ const typeStyles = {
 }
 
 export default function NotificationItem({ notification, onAccept, onDecline }) {
+  const [actionStatus, setActionStatus] = useState('idle') // 'idle' | 'accepting' | 'declining' | 'accepted' | 'declined'
   const style = typeStyles[notification.type] || typeStyles.follow_request
+
+  const handleAcceptClick = async () => {
+    if (actionStatus !== 'idle') return
+    setActionStatus('accepting')
+    try {
+      await onAccept(notification)
+      setActionStatus('accepted')
+    } catch (err) {
+      console.error(err)
+      setActionStatus('idle')
+    }
+  }
+
+  const handleDeclineClick = async () => {
+    if (actionStatus !== 'idle') return
+    setActionStatus('declining')
+    try {
+      await onDecline(notification)
+      setActionStatus('declined')
+    } catch (err) {
+      console.error(err)
+      setActionStatus('idle')
+    }
+  }
 
   return (
     <div className="flex items-start gap-4 border-b border-gray-100 bg-white p-4 transition-colors last:border-b-0 hover:bg-gray-50">
@@ -54,35 +79,79 @@ export default function NotificationItem({ notification, onAccept, onDecline }) 
       <div className="flex shrink-0 items-center gap-2">
         {(notification.type === 'group_invitation' || notification.type === 'follow_request') && (
           <div className="flex gap-2">
-            <button
-              onClick={() => onAccept(notification)}
-              className="rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-blue-500/20 transition-all hover:shadow-md hover:shadow-blue-500/30 active:scale-95"
-            >
-              Accept
-            </button>
-            <button
-              onClick={() => onDecline(notification)}
-              className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-50"
-            >
-              Decline
-            </button>
+            {actionStatus === 'accepted' ? (
+              <span className="rounded-lg bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-700 border border-green-200">
+                Accepted
+              </span>
+            ) : actionStatus === 'declined' ? (
+              <span className="rounded-lg bg-gray-50 px-3 py-1.5 text-xs font-semibold text-gray-400 border border-gray-200">
+                Declined
+              </span>
+            ) : (
+              <>
+                <button
+                  disabled={actionStatus !== 'idle'}
+                  onClick={handleAcceptClick}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all active:scale-95 ${
+                    actionStatus === 'accepting'
+                      ? 'bg-green-50 text-green-600 border border-green-200 cursor-not-allowed'
+                      : 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-500/20 hover:shadow-md hover:shadow-blue-500/30'
+                  }`}
+                >
+                  {actionStatus === 'accepting' ? 'Accepting...' : 'Accept'}
+                </button>
+                <button
+                  disabled={actionStatus !== 'idle'}
+                  onClick={handleDeclineClick}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                    actionStatus === 'declining'
+                      ? 'border-gray-100 bg-gray-50 text-gray-400 cursor-not-allowed'
+                      : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                  }`}
+                >
+                  {actionStatus === 'declining' ? 'Declining...' : 'Decline'}
+                </button>
+              </>
+            )}
           </div>
         )}
 
         {notification.type === 'group_join_request' && (
           <div className="flex gap-2">
-            <button
-              onClick={() => onAccept(notification)}
-              className="rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-blue-500/20 transition-all hover:shadow-md hover:shadow-blue-500/30 active:scale-95"
-            >
-              Approve
-            </button>
-            <button
-              onClick={() => onDecline(notification)}
-              className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-50"
-            >
-              Reject
-            </button>
+            {actionStatus === 'accepted' ? (
+              <span className="rounded-lg bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-700 border border-green-200">
+                Approved
+              </span>
+            ) : actionStatus === 'declined' ? (
+              <span className="rounded-lg bg-gray-50 px-3 py-1.5 text-xs font-semibold text-gray-400 border border-gray-200">
+                Rejected
+              </span>
+            ) : (
+              <>
+                <button
+                  disabled={actionStatus !== 'idle'}
+                  onClick={handleAcceptClick}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all active:scale-95 ${
+                    actionStatus === 'accepting'
+                      ? 'bg-green-50 text-green-600 border border-green-200 cursor-not-allowed'
+                      : 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-500/20 hover:shadow-md hover:shadow-blue-500/30'
+                  }`}
+                >
+                  {actionStatus === 'accepting' ? 'Approving...' : 'Approve'}
+                </button>
+                <button
+                  disabled={actionStatus !== 'idle'}
+                  onClick={handleDeclineClick}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                    actionStatus === 'declining'
+                      ? 'border-gray-100 bg-gray-50 text-gray-400 cursor-not-allowed'
+                      : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                  }`}
+                >
+                  {actionStatus === 'declining' ? 'Rejecting...' : 'Reject'}
+                </button>
+              </>
+            )}
           </div>
         )}
 
