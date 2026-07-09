@@ -50,6 +50,9 @@ export default function GroupPage({ params }) {
   const [editCoverImageId, setEditCoverImageId] = useState('')
   const [editCoverImageUrl, setEditCoverImageUrl] = useState('')
   const [uploadingImage, setUploadingImage] = useState(false)
+  const [eventTitle, setEventTitle] = useState('')
+  const [eventDateTime, setEventDateTime] = useState('')
+  const [eventDescription, setEventDescription] = useState('')
 
   useEffect(() => {
     let mounted = true
@@ -254,16 +257,22 @@ export default function GroupPage({ params }) {
     }
   }
 
-  async function handleCreateEvent({ title, description, start_time }) {
+  async function handleCreateEvent() {
+    if (!eventTitle || !eventDateTime) return
     try {
       await createEvent({
         group_id: groupId,
-        title,
-        description,
-        date_time: start_time,
+        title: eventTitle,
+        description: eventDescription,
+        date_time: eventDateTime,
       })
+      // Clear fields immediately
+      setEventTitle('')
+      setEventDateTime('')
+      setEventDescription('')
+
       // reload events
-      const ev = await getGroupEvents(groupId, 10, 0)
+      const ev = await getGroupEvents(groupId)
       setEvents(ev || [])
     } catch (e) {
       console.error(e)
@@ -491,31 +500,31 @@ export default function GroupPage({ params }) {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault()
-                    const title = e.target.elements.title.value
-                    const description = e.target.elements.description.value
-                    const start_time = e.target.elements.start_time.value
-                    if (!title || !start_time) return
-                    await handleCreateEvent({ title, description, start_time })
-                    e.target.reset()
+                    await handleCreateEvent()
                   }}
                 >
                   <input
-                    name="title"
+                    value={eventTitle}
+                    onChange={(e) => setEventTitle(e.target.value)}
                     placeholder="Event title"
-                    className="mb-2 w-full rounded border p-2"
+                    className="mb-2 w-full rounded border p-2 text-sm"
+                    required
                   />
                   <input
-                    name="start_time"
+                    value={eventDateTime}
+                    onChange={(e) => setEventDateTime(e.target.value)}
                     type="datetime-local"
-                    className="mb-2 w-full rounded border p-2"
+                    className="mb-2 w-full rounded border p-2 text-sm"
+                    required
                   />
                   <textarea
-                    name="description"
+                    value={eventDescription}
+                    onChange={(e) => setEventDescription(e.target.value)}
                     placeholder="Description"
-                    className="mb-2 w-full rounded border p-2"
+                    className="mb-2 w-full rounded border p-2 text-sm"
                   />
                   <div className="text-right">
-                    <button className="rounded bg-green-600 px-3 py-1 text-white">Create</button>
+                    <button className="rounded bg-green-600 px-3 py-1.5 text-xs font-semibold text-white transition active:scale-95">Create</button>
                   </div>
                 </form>
               </div>

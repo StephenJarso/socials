@@ -1048,15 +1048,22 @@ func (h *GroupHandler) GetGroupMessages(w http.ResponseWriter, r *http.Request) 
 	}
 	defer rows.Close()
 
+	type MsgReactionResponse struct {
+		UserID   string `json:"user_id"`
+		Username string `json:"username"`
+		Reaction string `json:"reaction"`
+	}
+
 	type GroupMessageResponse struct {
-		ID         string `json:"id"`
-		SenderID   string `json:"sender_id"`
-		SenderName string `json:"sender_name"`
-		GroupID    string `json:"group_id"`
-		Content    string `json:"content"`
-		Text       string `json:"text"`
-		Self       bool   `json:"self"`
-		CreatedAt  string `json:"createdAt"`
+		ID         string                `json:"id"`
+		SenderID   string                `json:"sender_id"`
+		SenderName string                `json:"sender_name"`
+		GroupID    string                `json:"group_id"`
+		Content    string                `json:"content"`
+		Text       string                `json:"text"`
+		Self       bool                  `json:"self"`
+		CreatedAt  string                `json:"createdAt"`
+		Reactions  []MsgReactionResponse `json:"reactions"`
 	}
 
 	messages := []GroupMessageResponse{}
@@ -1081,6 +1088,33 @@ func (h *GroupHandler) GetGroupMessages(w http.ResponseWriter, r *http.Request) 
 		msg.Text = msg.Content
 		msg.Self = (msg.SenderID == userIDStr)
 		msg.CreatedAt = createdAt.Format(time.RFC3339)
+
+		// Fetch reactions
+		reacts := []MsgReactionResponse{}
+		rRows, rErr := h.db.QueryContext(r.Context(), `
+			SELECT mr.user_id, mr.reaction, u.first_name, u.last_name, u.nickname
+			FROM message_reactions mr
+			JOIN users u ON mr.user_id = u.id
+			WHERE mr.message_id = ?
+		`, msg.ID)
+		if rErr == nil {
+			for rRows.Next() {
+				var r MsgReactionResponse
+				var rfName, rlName string
+				var rNick *string
+				if err := rRows.Scan(&r.UserID, &r.Reaction, &rfName, &rlName, &rNick); err == nil {
+					rName := rfName + " " + rlName
+					if rNick != nil && *rNick != "" {
+						rName = *rNick
+					}
+					r.Username = rName
+					reacts = append(reacts, r)
+				}
+			}
+			rRows.Close()
+		}
+		msg.Reactions = reacts
+
 		messages = append(messages, msg)
 	}
 
@@ -1147,14 +1181,15 @@ func (h *GroupHandler) SendGroupMessage(w http.ResponseWriter, r *http.Request) 
 	}
 
 	type GroupMessageResponse struct {
-		ID         string `json:"id"`
-		SenderID   string `json:"sender_id"`
-		SenderName string `json:"sender_name"`
-		GroupID    string `json:"group_id"`
-		Content    string `json:"content"`
-		Text       string `json:"text"`
-		Self       bool   `json:"self"`
-		CreatedAt  string `json:"createdAt"`
+		ID         string                `json:"id"`
+		SenderID   string                `json:"sender_id"`
+		SenderName string                `json:"sender_name"`
+		GroupID    string                `json:"group_id"`
+		Content    string                `json:"content"`
+		Text       string                `json:"text"`
+		Self       bool                  `json:"self"`
+		CreatedAt  string                `json:"createdAt"`
+		Reactions  []MsgReactionResponse `json:"reactions"`
 	}
 
 	msgRes := GroupMessageResponse{
@@ -1165,6 +1200,7 @@ func (h *GroupHandler) SendGroupMessage(w http.ResponseWriter, r *http.Request) 
 		Content:    req.Content,
 		Text:       req.Content,
 		CreatedAt:  now.Format(time.RFC3339),
+		Reactions:  []MsgReactionResponse{},
 	}
 
 	// Broadcast via WebSocket to group room
