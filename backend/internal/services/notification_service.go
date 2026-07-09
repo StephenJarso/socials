@@ -6,16 +6,20 @@ import (
 	"time"
 
 	"backend/internal/models"
+	"backend/internal/websocket"
 
 	"github.com/google/uuid"
 )
 
 // NotificationService manages notifications
 type NotificationService struct {
-	db *sql.DB
+	db  *sql.DB
+	hub websocket.WebSocketHub
 }
 
-func NewNotificationService(db *sql.DB) *NotificationService { return &NotificationService{db: db} }
+func NewNotificationService(db *sql.DB, hub websocket.WebSocketHub) *NotificationService {
+	return &NotificationService{db: db, hub: hub}
+}
 
 // Create inserts a new notification and returns its ID
 func (s *NotificationService) Create(ctx context.Context, n models.Notification) (uuid.UUID, error) {
@@ -30,6 +34,15 @@ func (s *NotificationService) Create(ctx context.Context, n models.Notification)
 	if err != nil {
 		return uuid.Nil, err
 	}
+
+	// Publish real-time notification to connected clients
+	if s.hub != nil {
+		s.hub.Publish(websocket.WebSocketMessage{
+			Type: "notification",
+			Data: n,
+		})
+	}
+
 	return n.ID, nil
 }
 
@@ -99,6 +112,16 @@ func (s *NotificationService) ListForUser(ctx context.Context, recipientID uuid.
 		})
 	}
 	return ret, nil
+}
+
+// CountUnread returns the count of unread notifications for a recipient
+func (s *NotificationService) CountUnread(ctx context.Context, recipientID uuid.UUID) (int, error) {
+	var count int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM notifications WHERE recipient_id = ? AND is_read = 0`, recipientID.String()).Scan(&count)
+	if err != nil {
+		return 0, err
+	}
+	return count, nil
 }
 
 func nullableUUIDString(u *uuid.UUID) interface{} {
