@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"backend/internal/models"
@@ -34,6 +35,7 @@ type commentService struct {
 	userRepo     repository.UserRepository
 	postRepo     repository.PostRepository
 	websocketHub websocket.WebSocketHub
+	ns           *NotificationService
 }
 
 // NewCommentService creates a new comment service instance
@@ -43,6 +45,7 @@ func NewCommentService(
 	userRepo repository.UserRepository,
 	postRepo repository.PostRepository,
 	websocketHub websocket.WebSocketHub,
+	notificationService *NotificationService,
 ) CommentService {
 	return &commentService{
 		commentRepo:  commentRepo,
@@ -50,6 +53,7 @@ func NewCommentService(
 		userRepo:     userRepo,
 		postRepo:     postRepo,
 		websocketHub: websocketHub,
+		ns:           notificationService,
 	}
 }
 
@@ -123,6 +127,24 @@ func (s *commentService) CreateComment(ctx context.Context, postID, userID uuid.
 	if err != nil {
 		return nil, err
 	}
+
+	// Create notification for the post owner
+	post, err := s.postRepo.GetByID(ctx, postID)
+	if err != nil {
+		return nil, err
+	}
+
+	if post != nil && post.UserID != userID {
+		notification := models.Notification{
+			RecipientID: post.UserID,
+			Type:        "comment",
+			InitiatorID: &userID,
+			ReferenceID: postID.String(),
+			Message:     fmt.Sprintf("%s commented on your post", userID.String()),
+		}
+		s.ns.Create(context.Background(), notification)
+	}
+
 	return resp, nil
 }
 
