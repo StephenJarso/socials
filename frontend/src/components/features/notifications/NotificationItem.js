@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import Link from 'next/link'
 
 const typeStyles = {
@@ -37,7 +37,17 @@ const typeStyles = {
 }
 
 export default function NotificationItem({ notification, onAccept, onDecline }) {
-  const [actionStatus, setActionStatus] = useState('idle') // 'idle' | 'accepting' | 'declining' | 'accepted' | 'declined'
+  const initialStatus = notification.actionStatus === 'accepted'
+    ? 'accepted'
+    : notification.actionStatus === 'declined'
+      ? 'declined'
+      : 'idle'
+  const [actionStatus, setActionStatus] = useState(initialStatus)
+
+  useEffect(() => {
+    setActionStatus(initialStatus)
+  }, [initialStatus])
+
   const style = typeStyles[notification.type] || typeStyles.follow_request
 
   const handleAcceptClick = async () => {
