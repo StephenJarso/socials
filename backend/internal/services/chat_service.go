@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"sync"
 	"time"
 
@@ -25,16 +26,18 @@ type rateLimitEntry struct {
 type ChatService struct {
 	db           *sql.DB
 	hub          *ws.Hub
+	ns           *NotificationService
 	rateLimiter  map[uuid.UUID]*rateLimitEntry
 	rateMu       sync.Mutex
 	rateInterval time.Duration
 	rateLimit    int
 }
 
-func NewChatService(db *sql.DB, hub *ws.Hub) *ChatService {
+func NewChatService(db *sql.DB, hub *ws.Hub, notificationService *NotificationService) *ChatService {
 	return &ChatService{
 		db:           db,
 		hub:          hub,
+		ns:           notificationService,
 		rateLimiter:  make(map[uuid.UUID]*rateLimitEntry),
 		rateInterval: time.Minute,
 		rateLimit:    30,
@@ -178,6 +181,18 @@ func (s *ChatService) SendPrivateMessage(
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to send private message: %w", err)
+	}
+
+	// Notify the recipient
+	notif := models.Notification{
+		RecipientID: recipientID,
+		Type:        "private_message",
+		InitiatorID: &senderID,
+		ReferenceID: msg.ID.String(),
+		Message:     "sent you a private message",
+	}
+	if _, err := s.ns.Create(ctx, notif); err != nil {
+		log.Printf("failed to create private message notification: %v", err)
 	}
 
 	return msg, nil
