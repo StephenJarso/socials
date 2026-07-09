@@ -32,6 +32,61 @@ func main() {
 		log.Fatalf("BOOT ERROR: Database migration pipeline failed: %v", err)
 	}
 
+	// Create message_reactions table
+	_, err = sqliteConn.Exec(`
+		CREATE TABLE IF NOT EXISTS message_reactions (
+			message_id    TEXT NOT NULL,
+			user_id       TEXT NOT NULL,
+			reaction      TEXT NOT NULL,
+			is_group      BOOLEAN NOT NULL,
+			PRIMARY KEY (message_id, user_id),
+			FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+		);
+	`)
+	if err != nil {
+		log.Fatalf("BOOT ERROR: Could not create message_reactions table: %v", err)
+	}
+
+	// Create post_recipients table
+	_, err = sqliteConn.Exec(`
+		CREATE TABLE IF NOT EXISTS post_recipients (
+			id         TEXT PRIMARY KEY,
+			post_id    TEXT NOT NULL,
+			user_id    TEXT NOT NULL,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
+			FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+		);
+	`)
+	if err != nil {
+		log.Fatalf("BOOT ERROR: Could not create post_recipients table: %v", err)
+	}
+
+	// Recreate images table with TEXT id if it was INTEGER
+	var idType string
+	_ = sqliteConn.QueryRow("SELECT type FROM pragma_table_info('images') WHERE name='id';").Scan(&idType)
+	if idType == "INTEGER" {
+		log.Println("Migrating images table: dropping INTEGER id table to recreate with TEXT id")
+		_, _ = sqliteConn.Exec("DROP TABLE IF EXISTS images;")
+	}
+
+	_, err = sqliteConn.Exec(`
+		CREATE TABLE IF NOT EXISTS images (
+			id         TEXT PRIMARY KEY,
+			user_id    TEXT NOT NULL,
+			image_url  TEXT NOT NULL,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+		);
+	`)
+	if err != nil {
+		log.Fatalf("BOOT ERROR: Could not create images table: %v", err)
+	}
+
+	// Ensure group_id and deleted_at columns exist on posts table (ignores if already exist)
+	_, _ = sqliteConn.Exec("ALTER TABLE posts ADD COLUMN group_id TEXT;")
+	_, _ = sqliteConn.Exec("ALTER TABLE posts ADD COLUMN deleted_at DATETIME;")
+
 	log.Println("System online! Database verification completely successful.")
 
 	serverAddr := ":8080"
@@ -74,7 +129,7 @@ func main() {
 	eventService := services.NewEventService(eventRepo, eventResponseRepo)
 
 	// Initialize handlers
-	eventHandler := handlers.NewEventHandler(eventService, sqliteConn)
+	eventHandler := handlers.NewEventHandler(eventService, sqliteConn, hub)
 	groupHandler := handlers.NewGroupHandler(groupService, sqliteConn, hub)
 	postHandler := handlers.NewPostHandler(postService)
 	commentHandler := handlers.NewCommentHandler(commentService, sqliteConn)
@@ -92,8 +147,14 @@ func main() {
 	mux.Handle("/api/users/visibility", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.ToggleVisibilityHandler(userService))))
 
 	// Follow routes
-	mux.Handle("/api/follow", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.FollowHandler(followService))))
+	mux.Handle("/api/follow", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.FollowHandler(sqliteConn, followService, hub))))
+	mux.Handle("/api/follow/{id}", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.FollowHandler(sqliteConn, followService, hub))))
 	mux.Handle("/api/unfollow", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.UnfollowHandler(followService))))
+	mux.Handle("/api/unfollow/{id}", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.UnfollowHandler(followService))))
+	mux.Handle("/api/follow-requests/cancel/{id}", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.UnfollowHandler(followService))))
+	mux.Handle("/api/follow/{id}/accept", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.AcceptFollowRequestHandler(sqliteConn, followService, hub))))
+	mux.Handle("/api/follow/{id}/decline", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.DeclineFollowRequestHandler(followService))))
+	mux.Handle("/api/follow/requests", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.ListFollowRequestsHandler(sqliteConn, followService))))
 	mux.Handle("/api/follow/status", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.FollowStatusHandler(followService))))
 	mux.Handle("/api/followers", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.GetFollowersHandler(sqliteConn, followService))))
 	mux.Handle("/api/following", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.GetFollowingHandler(sqliteConn, followService))))
@@ -268,6 +329,7 @@ func main() {
 	})))
 
 	mux.Handle("/api/messages/unread-count", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.GetUnreadMessageCountsHandler(sqliteConn))))
+	mux.Handle("/api/messages/react", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.MessageReactHandler(sqliteConn, hub))))
 
 	// Notifications
 	mux.Handle("/api/notifications", middleware.Auth(sqliteConn)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -282,6 +344,7 @@ func main() {
 	})))
 	mux.Handle("/api/notifications/read", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.MarkNotificationReadHandler(notificationService))))
 	mux.Handle("/api/notifications/read-all", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.MarkAllNotificationsReadHandler(notificationService))))
+	mux.Handle("/api/notifications/unread", middleware.Auth(sqliteConn)(http.HandlerFunc(handlers.GetUnreadNotificationCountHandler(notificationService))))
 
 	mux.Handle("/", http.FileServer(http.Dir("../frontend/public")))
 

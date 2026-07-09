@@ -224,7 +224,7 @@ export default function PostDetailPage() {
                 )}
 
                 <div className="mt-3 flex items-center justify-between">
-                  <label className="cursor-pointer rounded-lg p-2 text-gray-500 transition hover:bg-blue-50 hover:text-blue-600">
+                  <label className="cursor-pointer rounded-lg p-2 text-gray-500 transition hover:bg-blue-50 hover:text-blue-600" title="Attach Image or GIF">
                     <svg
                       className="h-5 w-5"
                       fill="none"
@@ -240,7 +240,7 @@ export default function PostDetailPage() {
                     </svg>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/*,image/gif"
                       onChange={handleCommentImageChange}
                       className="hidden"
                       disabled={commentSubmitting}

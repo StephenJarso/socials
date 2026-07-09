@@ -464,4 +464,13 @@ export function getImageUrl(imageId) {
   return `${baseURL}/images/${imageId}`
 }
 
+export async function reactToMessage(messageId, reaction, isGroup) {
+  const { data } = await apiClient.post('/messages/react', {
+    message_id: messageId,
+    reaction,
+    is_group: isGroup,
+  })
+  return data
+}
+
 export default apiClient
