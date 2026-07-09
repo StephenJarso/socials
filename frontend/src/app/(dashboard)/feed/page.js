@@ -61,17 +61,19 @@ export default function FeedPage() {
         setPosts((prev) => (isInitialFetch ? fetchedPosts : [...prev, ...fetchedPosts]))
         setHasMore(fetchedPosts.length === 10)
 
-        // Fetch comment previews for each post
+        // Fetch comment previews for each post in parallel to optimize loading times
         if (isInitialFetch) {
           const previews = {}
-          for (const post of fetchedPosts) {
-            try {
-              const comments = await getComments(post.id, { limit: 3, offset: 0 })
-              previews[post.id] = comments || []
-            } catch (err) {
-              previews[post.id] = []
-            }
-          }
+          await Promise.all(
+            fetchedPosts.map(async (post) => {
+              try {
+                const comments = await getComments(post.id, { limit: 3, offset: 0 })
+                previews[post.id] = comments || []
+              } catch (err) {
+                previews[post.id] = []
+              }
+            })
+          )
           if (!cancelled) {
             setCommentPreviews(previews)
           }

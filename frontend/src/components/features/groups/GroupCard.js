@@ -7,7 +7,7 @@ export default function GroupCard({ group }) {
     title = 'Untitled group',
     description = '',
     member_count = 0,
-    privacy = 'public',
+    privacy = 'private',
     cover_image_url,
   } = group || {}
 

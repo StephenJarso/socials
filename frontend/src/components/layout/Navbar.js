@@ -43,7 +43,7 @@ export default function Navbar() {
       try {
         const counts = await getUnreadMessageCounts()
         if (active) {
-          setUnreadMessageCount(counts.private_unread || 0)
+          setUnreadMessageCount((counts.private_unread || 0) + (counts.group_unread || 0))
         }
       } catch (err) {
         console.error('Failed to load unread message counts:', err)
@@ -63,7 +63,7 @@ export default function Navbar() {
 
     const unsubscribe = onMessage((data) => {
       if (!data) return
-      if (data.type === 'private_message') {
+      if (data.type === 'private_message' || data.type === 'group_message') {
         if (pathname !== '/messages') {
           setUnreadMessageCount((prev) => prev + 1)
         }
@@ -190,8 +190,8 @@ export default function Navbar() {
             >
               <Avatar
                 src={user?.avatar_url}
-                name={user?.username}
-                fallback={user?.username?.[0]?.toUpperCase() || 'JD'}
+                name={[user?.first_name, user?.last_name].filter(Boolean).join(' ').trim() || user?.username}
+                fallback="?"
                 size="sm"
                 className="shadow-inner select-none"
               />

@@ -123,34 +123,41 @@ export default function Sidebar() {
 
         let badgeCount = 0
         if (item.href === '/notifications') badgeCount = notificationUnreadCount
-        if (item.href === '/messages') badgeCount = unreadCounts.private_unread
-        if (item.href === '/groups') badgeCount = unreadCounts.group_unread
+        if (item.href === '/messages') badgeCount = unreadCounts.private_unread + unreadCounts.group_unread
+        if (item.href === '/groups') badgeCount = 0
 
         return (
           <Link
             key={item.href}
             href={item.href}
-            className={`flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium transition ${
+            className={`flex items-center justify-center lg:justify-between rounded-md p-2 lg:px-3 lg:py-2 text-sm font-medium transition ${
               isActive
                 ? 'bg-blue-50 text-blue-700'
                 : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
             }`}
           >
             <span className="flex items-center gap-3">
-              <svg
-                className="h-5 w-5"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth="1.5"
-                stroke="currentColor"
-              >
-                {item.icon}
-              </svg>
-              {item.label}
+              <span className="relative">
+                <svg
+                  className="h-5 w-5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  strokeWidth="1.5"
+                  stroke="currentColor"
+                >
+                  {item.icon}
+                </svg>
+                {badgeCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white lg:hidden animate-pulse">
+                    {badgeCount > 99 ? '99+' : badgeCount}
+                  </span>
+                )}
+              </span>
+              <span className="hidden lg:inline">{item.label}</span>
             </span>
 
             {badgeCount > 0 && (
-              <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">
+              <span className="hidden lg:inline rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">
                 {badgeCount > 99 ? '99+' : badgeCount}
               </span>
             )}

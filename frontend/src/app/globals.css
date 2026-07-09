@@ -48,15 +48,20 @@ a:hover {
 /* Modern Social Media Layout */
 .app-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: 64px 1fr;
   gap: 1.5rem;
   padding: 1.5rem;
 }
 @media (min-width: 1024px) {
   .app-grid {
-    grid-template-columns: 260px 1fr 300px;
+    grid-template-columns: 260px 1fr;
     max-width: var(--container-max);
     margin: 0 auto;
+  }
+}
+@media (min-width: 1280px) {
+  .app-grid {
+    grid-template-columns: 260px 1fr 300px;
   }
 }
 
@@ -66,11 +71,6 @@ a:hover {
   top: 5rem;
   height: calc(100vh - 6rem);
   overflow-y: auto;
-}
-@media (max-width: 1023px) {
-  .sidebar {
-    display: none;
-  }
 }
 
 /* Right Sidebar */
