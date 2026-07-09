@@ -35,9 +35,9 @@ func (s *NotificationService) Create(ctx context.Context, n models.Notification)
 		return uuid.Nil, err
 	}
 
-	// Publish real-time notification to connected clients
+	// Publish real-time notification to the recipient's personal room
 	if s.hub != nil {
-		s.hub.Publish(websocket.WebSocketMessage{
+		s.hub.SendToUser(n.RecipientID, websocket.WebSocketMessage{
 			Type: "notification",
 			Data: n,
 		})

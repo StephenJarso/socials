@@ -17,6 +17,8 @@ type WebSocketMessage struct {
 // WebSocketHub defines the interface for publishing websocket messages
 type WebSocketHub interface {
 	Publish(msg WebSocketMessage)
+	// SendToUser delivers a message to the personal room of the given user.
+	SendToUser(userID uuid.UUID, msg WebSocketMessage)
 }
 
 // Subscription associates a client with a room.
@@ -148,4 +150,14 @@ func (h *Hub) Publish(msg WebSocketMessage) {
 	for _, roomID := range rooms {
 		h.BroadcastToRoom(roomID, payload)
 	}
+}
+
+// SendToUser delivers a message to the personal room of the given user.
+func (h *Hub) SendToUser(userID uuid.UUID, msg WebSocketMessage) {
+	payload, err := json.Marshal(msg)
+	if err != nil {
+		log.Printf("websocket marshal error: %v", err)
+		return
+	}
+	h.BroadcastToRoom(userID, payload)
 }

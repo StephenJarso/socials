@@ -3,11 +3,14 @@ package handlers
 import (
 	"database/sql"
 	"encoding/json"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
 
 	"backend/internal/middleware"
+	"backend/internal/models"
+	"backend/internal/services"
 	"backend/internal/websocket"
 
 	"github.com/google/uuid"
@@ -200,7 +203,7 @@ func GetConversationMessagesHandler(db *sql.DB) http.HandlerFunc {
 }
 
 // SendPrivateMessageHandler sends a private message and broadcasts it over WebSocket
-func SendPrivateMessageHandler(db *sql.DB, hub *websocket.Hub) http.HandlerFunc {
+func SendPrivateMessageHandler(db *sql.DB, hub *websocket.Hub, notificationService *services.NotificationService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userIDStr := middleware.GetUserID(r)
 		if userIDStr == "" {
@@ -232,6 +235,18 @@ func SendPrivateMessageHandler(db *sql.DB, hub *websocket.Hub) http.HandlerFunc 
 		if err != nil {
 			http.Error(w, "failed to send message: "+err.Error(), http.StatusInternalServerError)
 			return
+		}
+
+		// Create a notification for the recipient
+		notif := models.Notification{
+			RecipientID: uuid.MustParse(peerID),
+			Type:        "private_message",
+			InitiatorID: func() *uuid.UUID { u := uuid.MustParse(userIDStr); return &u }(),
+			ReferenceID: msgID,
+			Message:     "sent you a private message",
+		}
+		if _, err := notificationService.Create(r.Context(), notif); err != nil {
+			log.Printf("failed to create private message notification: %v", err)
 		}
 
 		msg := MessageResponse{

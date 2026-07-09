@@ -264,7 +264,7 @@ func main() {
 		case http.MethodGet:
 			handlers.GetConversationMessagesHandler(sqliteConn)(w, r)
 		case http.MethodPost:
-			handlers.SendPrivateMessageHandler(sqliteConn, hub)(w, r)
+			handlers.SendPrivateMessageHandler(sqliteConn, hub, notificationService)(w, r)
 		default:
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		}
