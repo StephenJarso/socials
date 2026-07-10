@@ -8,6 +8,7 @@ import (
 
 	"backend/internal/models"
 	"backend/internal/repository"
+	"backend/internal/websocket"
 
 	"github.com/gofrs/uuid"
 	_ "github.com/mattn/go-sqlite3"
@@ -42,13 +43,17 @@ func TestDeletePost_Permissions(t *testing.T) {
 	// Instantiate the real repository using the SQLite memory db
 	postRepo := repository.NewPostRepository(db)
 
-	// Stub out empty variables for the other repos since we're only executing the deletion path
+	// Stub out empty variables for remaining repository dependencies
 	var reactionRepo repository.ReactionRepository
 	var userRepo repository.UserRepository
 	var imageRepo repository.ImageRepository
 	var groupRepo repository.GroupRepository
-// Initialize our target post service engine with all dependencies accounted for
-	service := NewPostService(postRepo, reactionRepo, userRepo, imageRepo, groupRepo)
+	
+	// Initialize a live, functional WebSocket Hub to prevent nil-pointer panics
+	hub := websocket.NewHub()
+
+	// Initialize our target post service engine with all 6 dependencies accounted for
+	service := NewPostService(postRepo, reactionRepo, userRepo, imageRepo, groupRepo, hub)
 
 	// Generate UUIDs using the team's gofrs package
 	ownerID := uuid.Must(uuid.NewV4())
@@ -58,7 +63,7 @@ func TestDeletePost_Permissions(t *testing.T) {
 	// Plant a real post into the DB via the repo layer
 	mockPost := &models.Post{
 		ID:           postID,
-		UserID:       ownerID, // Setting the owner
+		UserID:       ownerID,
 		Content:      "Testing permissions on delete operations",
 		PrivacyLevel: "public",
 		CreatedAt:    time.Now(),
