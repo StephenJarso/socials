@@ -39,4 +39,18 @@ func TestCreateEventIntegration(t *testing.T) {
 
     memberID := uuid.Must(uuid.NewV4())
     execSQL(t, db, `INSERT INTO group_members (id, group_id, user_id, role) VALUES ('`+memberID.String()+`', '`+groupID.String()+`', '`+userB.String()+`', 'member')`)
+
+    var gmCount int
+    if err := db.QueryRow(`SELECT count(*) FROM group_members WHERE group_id = ?`, groupID.String()).Scan(&gmCount); err != nil {
+        t.Fatalf("count group_members failed: %v", err)
+    }
+    if gmCount != 1 {
+        t.Fatalf("expected 1 group_member, got %d", gmCount)
+    }
+
+    var memberUserID string
+    if err := db.QueryRow(`SELECT user_id FROM group_members WHERE group_id = ? LIMIT 1`, groupID.String()).Scan(&memberUserID); err != nil {
+        t.Fatalf("select group_member failed: %v", err)
+    }
+    t.Logf("group member user_id = %s", memberUserID)
 }
