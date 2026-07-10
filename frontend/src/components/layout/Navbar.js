@@ -200,7 +200,7 @@ export default function Navbar() {
             {isProfileOpen && (
               <div className="absolute right-0 mt-2 w-56 rounded-xl border border-gray-100 bg-white py-1.5 shadow-xl ring-1 ring-black/5 z-50">
                 <div className="border-b border-gray-100 px-4 py-2.5">
-                  <p className="text-sm font-semibold text-gray-900">{user?.username || 'User'}</p>
+                  <p className="text-sm font-semibold text-gray-900">{user?.username || user?.first_name}</p>
                   <p className="text-xs text-gray-400 truncate">{user?.email || ''}</p>
                 </div>
                 <div className="py-1">
