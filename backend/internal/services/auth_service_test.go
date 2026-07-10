@@ -1,37 +1,33 @@
 package services
 
 import (
+	"context"
+	"database/sql"
 	"testing"
+	"time"
+
+	_ "github.com/mattn/go-sqlite3"
 )
 
 // TestValidatePassword_TooShort verifies that weak passwords return length errors
 func TestValidatePassword_TooShort(t *testing.T) {
-	// 1. ARRANGE: Set up a password that breaks the length rule
 	weakPassword := "123"
-
-	// 2. ACT: Pass it directly into the service function
 	issues := ValidatePassword(weakPassword)
-
-	// 3. ASSERT: We expect issues to NOT be empty because "123" is too short
 	if len(issues) == 0 {
 		t.Errorf("Validation Failed: expected issues for a short password, but got 0 complaints")
 	}
 }
+
 // TestValidatePassword_Perfect verifies that strong passwords return no errors
 func TestValidatePassword_Perfect(t *testing.T) {
-	// 1. ARRANGE: Set up a password that satisfies all criteria
 	strongPassword := "SecurePass123"
-
-	// 2. ACT: Pass it into the function
 	issues := ValidatePassword(strongPassword)
-
-	// 3. ASSERT: We expect 0 issues for a perfect password
 	if len(issues) != 0 {
 		t.Errorf("Validation Failed: expected 0 issues for a strong password, but got %d issues: %v", len(issues), issues)
 	}
 }
 
-// TestAuth_Integration Workflow verifying registration and user lifecycle matching DB constraints
+// TestAuth_IntegrationWorkflow verifying registration and user lifecycle matching DB constraints
 func TestAuth_IntegrationWorkflow(t *testing.T) {
 	// 1. ARRANGE: Set up a temporary RAM database
 	db, err := sql.Open("sqlite3", ":memory:")
@@ -61,12 +57,14 @@ func TestAuth_IntegrationWorkflow(t *testing.T) {
 	}
 
 	ctx := context.Background()
+	dob, _ := time.Parse("2003-01-02", "2000-01-01")
+
 	input := RegisterUserInput{
 		Email:       "testuser@zone01.com",
 		Password:    "SecurePassword123",
 		FirstName:   "Ibrahim",
 		LastName:    "Samwel",
-		DateOfBirth: "2000-01-01",
+		DateOfBirth: dob,
 	}
 
 	// 2. ACT: Perform registration side-effects against database
