@@ -192,3 +192,7 @@ main::-webkit-scrollbar-thumb {
 main::-webkit-scrollbar-thumb:hover {
   background: #cbd5e1;
 }
+
+nextjs-portal, #nextjs-portal {
+  display: none !important;
+}
