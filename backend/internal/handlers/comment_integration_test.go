@@ -309,3 +309,51 @@ func TestCommentRepliesIntegration(t *testing.T) {
 		t.Fatalf("expected cross-post reply to fail with 400, got %d: %s", wrongPostReplyRR.Code, wrongPostReplyRR.Body.String())
 	}
 }
+
+func TestGroupPostCommentMembershipIntegration(t *testing.T) {
+	env := setupCommentIntegrationTest(t)
+
+	creatorID := uuid.Must(uuid.NewV4())
+	memberID := uuid.Must(uuid.NewV4())
+	outsiderID := uuid.Must(uuid.NewV4())
+	groupID := uuid.Must(uuid.NewV4())
+	postID := uuid.Must(uuid.NewV4())
+
+	insertCommentUser(t, env.db, creatorID, "Group", "Creator")
+	insertCommentUser(t, env.db, memberID, "Group", "Member")
+	insertCommentUser(t, env.db, outsiderID, "Group", "Outsider")
+	insertCommentPost(t, env.db, postID, creatorID, &groupID)
+
+	_, err := env.db.Exec("INSERT INTO groups (id, title, description, creator_id) VALUES (?, ?, ?, ?)", groupID.String(), "Test group", "Group description", creatorID.String())
+	if err != nil {
+		t.Fatalf("insert group: %v", err)
+	}
+	_, err = env.db.Exec("INSERT INTO group_members (id, group_id, user_id, role) VALUES (?, ?, ?, ?)", uuid.Must(uuid.NewV4()).String(), groupID.String(), memberID.String(), "member")
+	if err != nil {
+		t.Fatalf("insert group member: %v", err)
+	}
+
+	outsiderAddRR := performCommentRequest(t, http.MethodPost, "/api/posts/"+postID.String()+"/comments", postID.String(), outsiderID, map[string]string{
+		"content": "Outsider comment",
+	}, env.handler.AddComment)
+	if outsiderAddRR.Code != http.StatusForbidden {
+		t.Fatalf("expected outsider add to fail with 403, got %d: %s", outsiderAddRR.Code, outsiderAddRR.Body.String())
+	}
+
+	memberAddRR := performCommentRequest(t, http.MethodPost, "/api/posts/"+postID.String()+"/comments", postID.String(), memberID, map[string]string{
+		"content": "Member comment",
+	}, env.handler.AddComment)
+	if memberAddRR.Code != http.StatusCreated {
+		t.Fatalf("expected member add to succeed, got %d: %s", memberAddRR.Code, memberAddRR.Body.String())
+	}
+
+	outsiderGetRR := performCommentRequest(t, http.MethodGet, "/api/posts/"+postID.String()+"/comments", postID.String(), outsiderID, nil, env.handler.GetComments)
+	if outsiderGetRR.Code != http.StatusForbidden {
+		t.Fatalf("expected outsider get to fail with 403, got %d: %s", outsiderGetRR.Code, outsiderGetRR.Body.String())
+	}
+
+	memberGetRR := performCommentRequest(t, http.MethodGet, "/api/posts/"+postID.String()+"/comments", postID.String(), memberID, nil, env.handler.GetComments)
+	if memberGetRR.Code != http.StatusOK {
+		t.Fatalf("expected member get to succeed, got %d: %s", memberGetRR.Code, memberGetRR.Body.String())
+	}
+}
