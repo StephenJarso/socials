@@ -36,20 +36,23 @@ func TestAuth_IntegrationWorkflow(t *testing.T) {
 	}
 	defer db.Close()
 
-	// Build the schema structure required by the registration methods
+	// Exact schema matching migration file
 	_, err = db.Exec(`
 		CREATE TABLE IF NOT EXISTS users (
 			id TEXT PRIMARY KEY,
-			email TEXT UNIQUE NOT NULL,
-			password TEXT NOT NULL,
-			first_name TEXT,
-			last_name TEXT,
-			date_of_birth TEXT,
-			avatar_path TEXT,
+			email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+			password_hash TEXT NOT NULL,
+			first_name TEXT NOT NULL,
+			last_name TEXT NOT NULL,
 			nickname TEXT,
+			date_of_birth TEXT NOT NULL,
+			avatar_image_id TEXT,
 			about_me TEXT,
-			is_public INTEGER DEFAULT 1,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+			is_public INTEGER NOT NULL DEFAULT 1 CHECK (is_public IN (0,1)),
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+			last_active_at TEXT,
+			deleted_at TEXT
 		);
 	`)
 	if err != nil {
@@ -57,7 +60,10 @@ func TestAuth_IntegrationWorkflow(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	dob, _ := time.Parse("2003-01-02", "2000-01-01")
+	dob, err := time.Parse("2006-01-02", "2000-01-01")
+	if err != nil {
+		t.Fatalf("failed to parse reference date: %v", err)
+	}
 
 	input := RegisterUserInput{
 		Email:       "testuser@zone01.com",
