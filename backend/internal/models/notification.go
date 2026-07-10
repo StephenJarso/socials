@@ -2,7 +2,7 @@ package models
 
 import (
     "time"
-    "github.com/google/uuid"
+    "github.com/gofrs/uuid"
 )
 
 // Notification represents a user notification

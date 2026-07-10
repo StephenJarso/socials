@@ -46,7 +46,7 @@ export default function GroupPage({ params }) {
   const [editModalOpen, setEditModalOpen] = useState(false)
   const [editTitle, setEditTitle] = useState('')
   const [editDescription, setEditDescription] = useState('')
-  const [editPrivacy, setEditPrivacy] = useState('public')
+  const [editPrivacy, setEditPrivacy] = useState('private')
   const [editCoverImageId, setEditCoverImageId] = useState('')
   const [editCoverImageUrl, setEditCoverImageUrl] = useState('')
   const [uploadingImage, setUploadingImage] = useState(false)
@@ -63,7 +63,7 @@ export default function GroupPage({ params }) {
         setGroup(g)
         setEditTitle(g.title || '')
         setEditDescription(g.description || '')
-        setEditPrivacy(g.privacy || 'public')
+        setEditPrivacy('private')
         setEditCoverImageId(g.cover_image_id || '')
         setEditCoverImageUrl(g.cover_image_url || '')
 
@@ -336,7 +336,7 @@ export default function GroupPage({ params }) {
           group={{
             title: group.title,
             description: group.description,
-            privacy: group.privacy || 'public',
+            privacy: 'private',
             cover_image_url: group.cover_image_url,
             member_count: members.length,
             join_request_status: group.join_request_status,
@@ -699,17 +699,7 @@ export default function GroupPage({ params }) {
                   placeholder="Description"
                 />
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700">Privacy</label>
-                <select
-                  value={editPrivacy}
-                  onChange={(e) => setEditPrivacy(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-gray-200 bg-gray-50/50 px-4 py-2.5 text-sm text-gray-900 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                >
-                  <option value="public">Public</option>
-                  <option value="private">Private</option>
-                </select>
-              </div>
+
               <div>
                 <label className="block text-sm font-medium text-gray-700">Cover Image</label>
                 <input
@@ -744,7 +734,7 @@ export default function GroupPage({ params }) {
                   onClick={() => {
                     setEditTitle(group.title || '')
                     setEditDescription(group.description || '')
-                    setEditPrivacy(group.privacy || 'public')
+                    setEditPrivacy('private')
                     setEditCoverImageId(group.cover_image_id || '')
                     setEditCoverImageUrl(group.cover_image_url || '')
                     setEditModalOpen(false)

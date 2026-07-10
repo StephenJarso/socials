@@ -13,7 +13,7 @@ import (
 	"backend/internal/middleware"
 	"backend/internal/services"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 	_ "github.com/mattn/go-sqlite3"
 )
 
@@ -46,7 +46,7 @@ func TestProfileHandlerUpdateProfile(t *testing.T) {
 		t.Fatalf("create users table: %v", err)
 	}
 
-	actorID := uuid.New()
+	actorID := uuid.Must(uuid.NewV4())
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err = db.Exec(`
 		INSERT INTO users (

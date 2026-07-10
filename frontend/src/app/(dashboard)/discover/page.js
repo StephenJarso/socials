@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect, useRef, useCallback } from 'react'
+import Link from 'next/link'
 import Avatar from '@/components/ui/Avatar'
 import { getDiscoverUsers, followUser, unfollowUser } from '@/lib/apiClient'
 
@@ -149,17 +150,44 @@ export default function DiscoverPage() {
                 ref={isLast ? lastUserElementRef : null}
                 className="group rounded-2xl border border-gray-100 bg-white p-5 shadow-sm transition-all duration-200 hover:shadow-md"
               >
-                <div className="flex flex-col items-center text-center">
-                  <Avatar
-                    src={user.avatarUrl}
-                    name={user.fullName}
-                    alt={user.fullName}
-                    fallback={user.fullName[0]}
-                    size="xl"
-                    className="mb-3"
-                  />
-                  <h3 className="text-base font-semibold text-gray-900">{user.fullName}</h3>
-                  <p className="text-sm text-gray-500">@{user.username}</p>
+                <div className="flex flex-col items-center text-center w-full">
+                  {(!user.isPrivate || user.isFollowing) ? (
+                    <Link href={`/profile/${user.id}`} className="flex flex-col items-center text-center hover:no-underline">
+                      <div className="relative mb-3">
+                        <Avatar
+                          src={user.avatarUrl}
+                          name={user.fullName}
+                          alt={user.fullName}
+                          fallback={user.fullName[0]}
+                          size="xl"
+                          className="transition-transform duration-200 group-hover:scale-105"
+                        />
+                      </div>
+                      <h3 className="text-base font-semibold text-gray-900 group-hover:text-blue-600 transition-colors">
+                        {user.fullName}
+                      </h3>
+                      <p className="text-sm text-gray-500">@{user.username}</p>
+                    </Link>
+                  ) : (
+                    <div className="flex flex-col items-center text-center">
+                      <div className="relative mb-3">
+                        <Avatar
+                          src={user.avatarUrl}
+                          name={user.fullName}
+                          alt={user.fullName}
+                          fallback={user.fullName[0]}
+                          size="xl"
+                        />
+                        <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-[10px] shadow-sm border border-gray-200" title="Private Account">
+                          🔒
+                        </span>
+                      </div>
+                      <h3 className="text-base font-semibold text-gray-900">
+                        {user.fullName}
+                      </h3>
+                      <p className="text-sm text-gray-500">@{user.username}</p>
+                    </div>
+                  )}
                   {user.followersCount !== undefined && (
                     <p className="mt-1 text-xs text-gray-400">{user.followersCount} followers</p>
                   )}

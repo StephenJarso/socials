@@ -11,7 +11,7 @@ export default function GroupsPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [privacy, setPrivacy] = useState('public')
+  const [privacy, setPrivacy] = useState('private')
   const [coverImageId, setCoverImageId] = useState('')
   const [coverImageUrl, setCoverImageUrl] = useState('')
   const [uploadingImage, setUploadingImage] = useState(false)
@@ -77,7 +77,7 @@ export default function GroupsPage() {
   const handleCloseCreate = () => {
     setTitle('')
     setDescription('')
-    setPrivacy('public')
+    setPrivacy('private')
     setCoverImageId('')
     setCoverImageUrl('')
     setError('')
@@ -189,17 +189,7 @@ export default function GroupsPage() {
                   placeholder="What is this group about?"
                 />
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700">Privacy</label>
-                <select
-                  value={privacy}
-                  onChange={(e) => setPrivacy(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-gray-200 bg-gray-50/50 px-4 py-2.5 text-sm text-gray-900 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                >
-                  <option value="public">Public</option>
-                  <option value="private">Private</option>
-                </select>
-              </div>
+
               <div>
                 <label className="block text-sm font-medium text-gray-700">Cover Image</label>
                 <input

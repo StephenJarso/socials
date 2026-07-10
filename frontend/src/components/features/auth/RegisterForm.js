@@ -12,6 +12,7 @@ const initialValues = {
   password: '',
   nickname: '',
   about_me: '',
+  avatar: '',
 }
 
 function validate(values) {
@@ -46,6 +47,16 @@ export default function RegisterForm() {
   function handleChange(event) {
     const { name, value } = event.target
     setValues((prev) => ({ ...prev, [name]: value }))
+  }
+
+  const handleAvatarChange = (e) => {
+    const file = e.target.files[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onloadend = () => {
+      setValues((prev) => ({ ...prev, avatar: reader.result }))
+    }
+    reader.readAsDataURL(file)
   }
 
   const passwordChecks = {
@@ -176,6 +187,33 @@ export default function RegisterForm() {
               </li>
             ))}
           </ul>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700">Profile Image (optional)</label>
+          <input
+            type="file"
+            accept="image/*"
+            onChange={handleAvatarChange}
+            className="mt-1 w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+          />
+          {values.avatar && (
+            <div className="mt-2 flex items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={values.avatar}
+                alt="Avatar preview"
+                className="h-12 w-12 rounded-full object-cover border border-gray-200"
+              />
+              <button
+                type="button"
+                onClick={() => setValues((prev) => ({ ...prev, avatar: '' }))}
+                className="text-xs text-red-600 hover:underline"
+              >
+                Remove
+              </button>
+            </div>
+          )}
         </div>
 
         <div>

@@ -9,7 +9,7 @@ import (
 	"backend/internal/models"
 	"backend/internal/services"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // PostHandler handles all post-related HTTP requests
@@ -31,7 +31,7 @@ func (h *PostHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	userID, err := uuid.Parse(userIDStr)
+	userID, err := uuid.FromString(userIDStr)
 	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
@@ -58,7 +58,7 @@ func (h *PostHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
 
 	var groupID *uuid.UUID
 	if req.GroupID != nil && *req.GroupID != "" {
-		parsedGroupID, err := uuid.Parse(*req.GroupID)
+		parsedGroupID, err := uuid.FromString(*req.GroupID)
 		if err == nil {
 			groupID = &parsedGroupID
 		}
@@ -66,7 +66,7 @@ func (h *PostHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
 
 	var recipientUUIDs []uuid.UUID
 	for _, idStr := range req.RecipientIDs {
-		if id, err := uuid.Parse(idStr); err == nil {
+		if id, err := uuid.FromString(idStr); err == nil {
 			recipientUUIDs = append(recipientUUIDs, id)
 		}
 	}
@@ -96,7 +96,7 @@ func (h *PostHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
 // GetPostHandler returns an HTTP handler for getting a single post
 func (h *PostHandler) GetPost(w http.ResponseWriter, r *http.Request) {
 	postID := r.PathValue("id")
-	if _, err := uuid.Parse(postID); err != nil {
+	if _, err := uuid.FromString(postID); err != nil {
 		http.Error(w, "invalid post id", http.StatusBadRequest)
 		return
 	}
@@ -107,13 +107,13 @@ func (h *PostHandler) GetPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userID, err := uuid.Parse(userIDStr)
+	userID, err := uuid.FromString(userIDStr)
 	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 
-	postIDUUID, err := uuid.Parse(postID)
+	postIDUUID, err := uuid.FromString(postID)
 	if err != nil {
 		http.Error(w, "invalid post id", http.StatusBadRequest)
 		return
@@ -143,7 +143,7 @@ func (h *PostHandler) GetPosts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userID, err := uuid.Parse(userIDStr)
+	userID, err := uuid.FromString(userIDStr)
 	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
@@ -176,12 +176,12 @@ func (h *PostHandler) GetPosts(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if groupIDStr != "" {
-		groupID, err := uuid.Parse(groupIDStr)
+		groupID, err := uuid.FromString(groupIDStr)
 		if err == nil {
 			filter.GroupID = &groupID
 		}
 	} else if profileUserIDStr != "" {
-		profileUserID, err := uuid.Parse(profileUserIDStr)
+		profileUserID, err := uuid.FromString(profileUserIDStr)
 		if err == nil {
 			filter.UserID = &profileUserID
 		}
@@ -206,13 +206,13 @@ func (h *PostHandler) UpdatePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userID, err := uuid.Parse(userIDStr)
+	userID, err := uuid.FromString(userIDStr)
 	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 
-	postIDUUID, err := uuid.Parse(postID)
+	postIDUUID, err := uuid.FromString(postID)
 	if err != nil {
 		http.Error(w, "invalid post id", http.StatusBadRequest)
 		return
@@ -264,13 +264,13 @@ func (h *PostHandler) DeletePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userID, err := uuid.Parse(userIDStr)
+	userID, err := uuid.FromString(userIDStr)
 	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 
-	postIDUUID, err := uuid.Parse(postID)
+	postIDUUID, err := uuid.FromString(postID)
 	if err != nil {
 		http.Error(w, "invalid post id", http.StatusBadRequest)
 		return
@@ -300,13 +300,13 @@ func (h *PostHandler) AddReaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userID, err := uuid.Parse(userIDStr)
+	userID, err := uuid.FromString(userIDStr)
 	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 
-	postIDUUID, err := uuid.Parse(postID)
+	postIDUUID, err := uuid.FromString(postID)
 	if err != nil {
 		http.Error(w, "invalid post id", http.StatusBadRequest)
 		return
@@ -344,13 +344,13 @@ func (h *PostHandler) RemoveReaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userID, err := uuid.Parse(userIDStr)
+	userID, err := uuid.FromString(userIDStr)
 	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 
-	postIDUUID, err := uuid.Parse(postID)
+	postIDUUID, err := uuid.FromString(postID)
 	if err != nil {
 		http.Error(w, "invalid post id", http.StatusBadRequest)
 		return

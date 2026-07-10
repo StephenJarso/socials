@@ -11,7 +11,7 @@ import (
 	"backend/internal/middleware"
 	"backend/internal/websocket"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 type ConversationResponse struct {
@@ -149,7 +149,7 @@ func GetConversationMessagesHandler(db *sql.DB) http.HandlerFunc {
 		}
 
 		peerID := r.PathValue("id")
-		if _, err := uuid.Parse(peerID); err != nil {
+		if _, err := uuid.FromString(peerID); err != nil {
 			http.Error(w, "invalid conversation/peer id", http.StatusBadRequest)
 			return
 		}
@@ -225,7 +225,7 @@ func SendPrivateMessageHandler(db *sql.DB, hub *websocket.Hub) http.HandlerFunc 
 		}
 
 		peerID := r.PathValue("id")
-		if _, err := uuid.Parse(peerID); err != nil {
+		if _, err := uuid.FromString(peerID); err != nil {
 			http.Error(w, "invalid conversation/peer id", http.StatusBadRequest)
 			return
 		}
@@ -254,7 +254,7 @@ func SendPrivateMessageHandler(db *sql.DB, hub *websocket.Hub) http.HandlerFunc 
 			return
 		}
 
-		msgID := uuid.New().String()
+		msgID := uuid.Must(uuid.NewV4()).String()
 		now := time.Now().UTC()
 
 		_, err = db.ExecContext(r.Context(), `
@@ -285,7 +285,7 @@ func SendPrivateMessageHandler(db *sql.DB, hub *websocket.Hub) http.HandlerFunc 
 			"message":         msgSelf,
 		})
 		if hub != nil {
-			if senderUUID, err := uuid.Parse(userIDStr); err == nil {
+			if senderUUID, err := uuid.FromString(userIDStr); err == nil {
 				hub.BroadcastToRoom(senderUUID, payloadSelf)
 			}
 		}
@@ -299,7 +299,7 @@ func SendPrivateMessageHandler(db *sql.DB, hub *websocket.Hub) http.HandlerFunc 
 			"message":         msgOther,
 		})
 		if hub != nil {
-			if recipientUUID, err := uuid.Parse(peerID); err == nil {
+			if recipientUUID, err := uuid.FromString(peerID); err == nil {
 				hub.BroadcastToRoom(recipientUUID, payloadOther)
 			}
 		}
@@ -320,7 +320,7 @@ func GetOrCreateConversationHandler(db *sql.DB) http.HandlerFunc {
 		}
 
 		peerID := r.URL.Query().Get("peerId")
-		if _, err := uuid.Parse(peerID); err != nil {
+		if _, err := uuid.FromString(peerID); err != nil {
 			http.Error(w, "invalid peer id", http.StatusBadRequest)
 			return
 		}
@@ -482,16 +482,16 @@ func MessageReactHandler(db *sql.DB, hub *websocket.Hub) http.HandlerFunc {
 			if req.IsGroup {
 				var groupID string
 				_ = db.QueryRowContext(r.Context(), "SELECT group_id FROM group_messages WHERE id = ?", req.MessageID).Scan(&groupID)
-				if groupUUID, err := uuid.Parse(groupID); err == nil {
+				if groupUUID, err := uuid.FromString(groupID); err == nil {
 					hub.BroadcastToRoom(groupUUID, payload)
 				}
 			} else {
 				var senderID, recipientID string
 				_ = db.QueryRowContext(r.Context(), "SELECT sender_id, recipient_id FROM private_messages WHERE id = ?", req.MessageID).Scan(&senderID, &recipientID)
-				if senderUUID, err := uuid.Parse(senderID); err == nil {
+				if senderUUID, err := uuid.FromString(senderID); err == nil {
 					hub.BroadcastToRoom(senderUUID, payload)
 				}
-				if recipientUUID, err := uuid.Parse(recipientID); err == nil {
+				if recipientUUID, err := uuid.FromString(recipientID); err == nil {
 					hub.BroadcastToRoom(recipientUUID, payload)
 				}
 			}

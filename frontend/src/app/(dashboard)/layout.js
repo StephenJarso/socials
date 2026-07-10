@@ -5,6 +5,7 @@ import { useAuth } from '@/hooks/useAuth'
 import ProtectedRoute from '@/context/ProtectedRoute'
 import Navbar from '@/components/layout/Navbar'
 import Sidebar from '@/components/layout/Sidebar'
+// import RightSidebar from '@/components/layout/RightSidebar'
 
 export default function DashboardLayout({ children }) {
   const { isLoading } = useAuth()
@@ -28,7 +29,9 @@ export default function DashboardLayout({ children }) {
           <Sidebar />
         </aside>
         <main>{children}</main>
-        <div>{/* right column: placeholders for trends/ads */}</div>
+        {/* <aside className="right-sidebar">
+          <RightSidebar />
+        </aside> */}
       </div>
     </ProtectedRoute>
   )

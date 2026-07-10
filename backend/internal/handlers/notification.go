@@ -9,7 +9,7 @@ import (
 	"backend/internal/models"
 	"backend/internal/services"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // CreateNotificationHandler expects JSON body with recipient_id, type, reference_id, message, optional initiator_id
@@ -26,14 +26,14 @@ func CreateNotificationHandler(svc *services.NotificationService) http.HandlerFu
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
-		rec, err := uuid.Parse(payload.RecipientID)
+		rec, err := uuid.FromString(payload.RecipientID)
 		if err != nil {
 			http.Error(w, "invalid recipient", http.StatusBadRequest)
 			return
 		}
 		var initiator *uuid.UUID
 		if payload.InitiatorID != "" {
-			if uid, err := uuid.Parse(payload.InitiatorID); err == nil {
+			if uid, err := uuid.FromString(payload.InitiatorID); err == nil {
 				initiator = &uid
 			}
 		}
@@ -64,7 +64,7 @@ func ListNotificationsHandler(svc *services.NotificationService) http.HandlerFun
 			http.Error(w, "unauthenticated", http.StatusUnauthorized)
 			return
 		}
-		userID, err := uuid.Parse(uidStr)
+		userID, err := uuid.FromString(uidStr)
 		if err != nil {
 			http.Error(w, "invalid user", http.StatusBadRequest)
 			return
@@ -94,7 +94,7 @@ func MarkNotificationReadHandler(svc *services.NotificationService) http.Handler
 			http.Error(w, "missing id", http.StatusBadRequest)
 			return
 		}
-		id, err := uuid.Parse(idStr)
+		id, err := uuid.FromString(idStr)
 		if err != nil {
 			http.Error(w, "invalid id", http.StatusBadRequest)
 			return
@@ -115,7 +115,7 @@ func MarkAllNotificationsReadHandler(svc *services.NotificationService) http.Han
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		userID, err := uuid.Parse(uidStr)
+		userID, err := uuid.FromString(uidStr)
 		if err != nil {
 			http.Error(w, "invalid user", http.StatusBadRequest)
 			return
@@ -136,7 +136,7 @@ func GetUnreadNotificationCountHandler(svc *services.NotificationService) http.H
 			http.Error(w, "unauthenticated", http.StatusUnauthorized)
 			return
 		}
-		userID, err := uuid.Parse(uidStr)
+		userID, err := uuid.FromString(uidStr)
 		if err != nil {
 			http.Error(w, "invalid user id", http.StatusBadRequest)
 			return

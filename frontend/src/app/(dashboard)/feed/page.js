@@ -61,17 +61,19 @@ export default function FeedPage() {
         setPosts((prev) => (isInitialFetch ? fetchedPosts : [...prev, ...fetchedPosts]))
         setHasMore(fetchedPosts.length === 10)
 
-        // Fetch comment previews for each post
+        // Fetch comment previews for each post in parallel to optimize loading times
         if (isInitialFetch) {
           const previews = {}
-          for (const post of fetchedPosts) {
-            try {
-              const comments = await getComments(post.id, { limit: 3, offset: 0 })
-              previews[post.id] = comments || []
-            } catch (err) {
-              previews[post.id] = []
-            }
-          }
+          await Promise.all(
+            fetchedPosts.map(async (post) => {
+              try {
+                const comments = await getComments(post.id, { limit: 3, offset: 0 })
+                previews[post.id] = comments || []
+              } catch (err) {
+                previews[post.id] = []
+              }
+            })
+          )
           if (!cancelled) {
             setCommentPreviews(previews)
           }
@@ -312,28 +314,7 @@ export default function FeedPage() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-          <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-              Active Now
-            </h3>
-            <span className="inline-flex items-center rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">
-              ● 12
-            </span>
-          </div>
-          <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="relative">
-                <div className="h-9 w-9 rounded-full bg-gray-200" />
-                <span className="absolute bottom-0 right-0 block h-2.5 w-2.5 rounded-full bg-green-500 ring-2 ring-white" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-gray-900">Elena Vance</p>
-                <p className="text-xxs animate-pulse text-indigo-600">Typing...</p>
-              </div>
-            </div>
-          </div>
-        </div>
+       
       </div>
     </div>
   )

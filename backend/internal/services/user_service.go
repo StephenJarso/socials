@@ -10,7 +10,7 @@ import (
 
 	"backend/internal/models"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 var ErrUserNotFound = errors.New("user not found")
@@ -60,7 +60,7 @@ func (s *UserService) GetByID(ctx context.Context, id uuid.UUID) (models.User, e
 	}
 
 	// parse and populate model
-	u.ID, _ = uuid.Parse(idStr)
+	u.ID, _ = uuid.FromString(idStr)
 	u.Email = email
 	u.PasswordHash = passwordHash
 	u.FirstName = firstName
@@ -74,12 +74,12 @@ func (s *UserService) GetByID(ctx context.Context, id uuid.UUID) (models.User, e
 		}
 	}
 	if avatarImageID.Valid {
-		if aid, err := uuid.Parse(avatarImageID.String); err == nil {
+		if aid, err := uuid.FromString(avatarImageID.String); err == nil {
 			u.AvatarImageID = &aid
 		}
 	}
 	if coverImageID.Valid {
-		if cid, err := uuid.Parse(coverImageID.String); err == nil {
+		if cid, err := uuid.FromString(coverImageID.String); err == nil {
 			u.CoverImageID = &cid
 		}
 	}
@@ -150,8 +150,8 @@ func (s *UserService) GetFollowRelationship(ctx context.Context, userID, targetI
 		return nil, err
 	}
 
-	followerID, err1 := uuid.Parse(followerIDStr)
-	followingID, err2 := uuid.Parse(followingIDStr)
+	followerID, err1 := uuid.FromString(followerIDStr)
+	followingID, err2 := uuid.FromString(followingIDStr)
 	if err1 != nil || err2 != nil {
 		return nil, fmt.Errorf("failed to parse follow UUIDs: %v, %v", err1, err2)
 	}
@@ -191,8 +191,8 @@ func (s *UserService) GetFollowing(ctx context.Context, userID uuid.UUID) ([]mod
 			return nil, err
 		}
 
-		followerID, err1 := uuid.Parse(followerIDStr)
-		followingID, err2 := uuid.Parse(followingIDStr)
+		followerID, err1 := uuid.FromString(followerIDStr)
+		followingID, err2 := uuid.FromString(followingIDStr)
 		if err1 == nil && err2 == nil {
 			follow.FollowerID = followerID
 			follow.FollowingID = followingID

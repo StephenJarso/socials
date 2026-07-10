@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"time"
 
 	"backend/internal/handlers"
 	"backend/internal/middleware"
@@ -13,7 +14,7 @@ import (
 	"backend/internal/websocket"
 	"backend/pkg/db"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 	_ "github.com/mattn/go-sqlite3"
 )
 
@@ -21,11 +22,16 @@ func main() {
 	log.Println("--- Launching Social Network Core Application ---")
 
 	// 3. Opens or creates our local database file.
-	sqliteConn, err := sql.Open("sqlite3", "./social_network.db")
+	sqliteConn, err := sql.Open("sqlite3", "./social_network.db?_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=on")
 	if err != nil {
 		log.Fatalf("BOOT ERROR: Could not open database connection: %v", err)
 	}
 	defer sqliteConn.Close()
+
+	// Tune connection pool settings to prevent "database is locked" errors and optimize performance under concurrency
+	sqliteConn.SetMaxOpenConns(10)
+	sqliteConn.SetMaxIdleConns(5)
+	sqliteConn.SetConnMaxLifetime(time.Hour)
 
 	// 4. Calls your automated script to read SQL files and build tables BEFORE the server turns on
 	if err := db.RunMigrations(sqliteConn); err != nil {
@@ -359,7 +365,7 @@ func handleWebSocket(hub *websocket.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userID := uuid.Nil
 		if rawUserID := r.URL.Query().Get("user_id"); rawUserID != "" {
-			parsedUserID, err := uuid.Parse(rawUserID)
+			parsedUserID, err := uuid.FromString(rawUserID)
 			if err != nil {
 				http.Error(w, "invalid user_id query parameter", http.StatusBadRequest)
 				return

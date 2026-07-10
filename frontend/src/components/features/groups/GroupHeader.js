@@ -1,7 +1,7 @@
 import React from 'react'
 
 export default function GroupHeader({ group, isMember, onJoinToggle, onInvite, isCreator, onEdit }) {
-  const privacyLabel = group && group.privacy === 'private' ? 'Private' : 'Public'
+  const privacyLabel = 'Private'
 
   return (
     <div className="mb-6 rounded-lg bg-white p-4 shadow">

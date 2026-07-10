@@ -9,7 +9,7 @@ import (
 
 	"backend/internal/middleware"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // UploadImageHandler returns an HTTP handler for uploading images
@@ -21,7 +21,7 @@ func UploadImageHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		userID, err := uuid.Parse(userIDStr)
+		userID, err := uuid.FromString(userIDStr)
 		if err != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
@@ -48,7 +48,7 @@ func UploadImageHandler(db *sql.DB) http.HandlerFunc {
 		}
 
 		// Generate image ID
-		imageID := uuid.New().String()
+		imageID := uuid.Must(uuid.NewV4()).String()
 		now := time.Now().UTC()
 
 		// Store image as base64 data URL

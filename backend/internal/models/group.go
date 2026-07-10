@@ -4,7 +4,7 @@ import (
     "errors"
     "time"
 
-    "github.com/google/uuid"
+    "github.com/gofrs/uuid"
 )
 
 // Group represents a user-created group
@@ -54,11 +54,11 @@ type GroupJoinRequest struct {
 // NewGroup constructs a Group with sensible defaults.
 func NewGroup(creatorID uuid.UUID, title, description string) (Group, error) {
     g := Group{
-        ID:          uuid.New(),
+        ID:          uuid.Must(uuid.NewV4()),
         Title:       title,
         Description: description,
         CreatorID:   creatorID,
-        Privacy:     "public",
+        Privacy:     "private",
         CreatedAt:   time.Now(),
         UpdatedAt:   time.Now(),
         IsActive:    true,

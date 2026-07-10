@@ -7,7 +7,7 @@ import (
 
 	"backend/internal/models"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // NotificationService manages notifications
@@ -20,7 +20,7 @@ func NewNotificationService(db *sql.DB) *NotificationService { return &Notificat
 // Create inserts a new notification and returns its ID
 func (s *NotificationService) Create(ctx context.Context, n models.Notification) (uuid.UUID, error) {
 	if n.ID == uuid.Nil {
-		n.ID = uuid.New()
+		n.ID = uuid.Must(uuid.NewV4())
 	}
 	if n.CreatedAt.IsZero() {
 		n.CreatedAt = time.Now().UTC()
@@ -90,11 +90,11 @@ func (s *NotificationService) ListForUser(ctx context.Context, recipientID uuid.
 		if err := rows.Scan(&idStr, &recipientStr, &initiatorStr, &ntype, &referenceIDStr, &messageStr, &isRead, &createdAtStr, &actionStatus); err != nil {
 			return nil, err
 		}
-		id, _ := uuid.Parse(idStr)
-		recipient, _ := uuid.Parse(recipientStr)
+		id, _ := uuid.FromString(idStr)
+		recipient, _ := uuid.FromString(recipientStr)
 		var initiator *uuid.UUID
 		if initiatorStr.Valid && initiatorStr.String != "" {
-			if uid, err := uuid.Parse(initiatorStr.String); err == nil {
+			if uid, err := uuid.FromString(initiatorStr.String); err == nil {
 				initiator = &uid
 			}
 		}

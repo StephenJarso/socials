@@ -24,6 +24,7 @@ type RegisterRequest struct {
 	Nickname    string `json:"nickname"`
 	AboutMe     string `json:"about_me"`
 	IsPublic    *bool  `json:"is_public"`
+	Avatar      string `json:"avatar"`
 }
 
 type errorResponse struct {
@@ -64,6 +65,7 @@ func RegisterHandler(db *sql.DB) http.HandlerFunc {
 			Nickname:    req.Nickname,
 			AboutMe:     req.AboutMe,
 			IsPublic:    isPublic,
+			Avatar:      req.Avatar,
 		}
 		for field, message := range services.ValidateRegisterInput(input) {
 			fieldErrors[field] = message

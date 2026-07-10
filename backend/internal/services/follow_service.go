@@ -7,7 +7,7 @@ import (
 
 	"backend/internal/models"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // FollowService manages follow relationships in SQLite database.
@@ -69,7 +69,7 @@ func (s *FollowService) GetFollowers(user uuid.UUID) []uuid.UUID {
 	for rows.Next() {
 		var idStr string
 		if err := rows.Scan(&idStr); err == nil {
-			if id, err := uuid.Parse(idStr); err == nil {
+			if id, err := uuid.FromString(idStr); err == nil {
 				followers = append(followers, id)
 			}
 		}
@@ -92,7 +92,7 @@ func (s *FollowService) GetFollowing(user uuid.UUID) []uuid.UUID {
 	for rows.Next() {
 		var idStr string
 		if err := rows.Scan(&idStr); err == nil {
-			if id, err := uuid.Parse(idStr); err == nil {
+			if id, err := uuid.FromString(idStr); err == nil {
 				following = append(following, id)
 			}
 		}
@@ -114,7 +114,7 @@ func (s *FollowService) IsPendingRequest(follower, following uuid.UUID) bool {
 
 // CreateFollowRequest inserts a pending follow request.
 func (s *FollowService) CreateFollowRequest(follower, following uuid.UUID) (uuid.UUID, error) {
-	id := uuid.New()
+	id := uuid.Must(uuid.NewV4())
 	_, err := s.db.Exec(`
 		INSERT OR IGNORE INTO follow_requests (id, follower_id, following_id, status, created_at, updated_at)
 		VALUES (?, ?, ?, 'pending', datetime('now'), datetime('now'))
@@ -188,13 +188,13 @@ func (s *FollowService) GetPendingFollowRequests(user uuid.UUID) ([]models.Follo
 		if err := rows.Scan(&idStr, &followerStr, &followingStr, &r.Status, &createdStr, &updatedStr); err != nil {
 			return nil, err
 		}
-		if id, err := uuid.Parse(idStr); err == nil {
+		if id, err := uuid.FromString(idStr); err == nil {
 			r.ID = id
 		}
-		if fid, err := uuid.Parse(followerStr); err == nil {
+		if fid, err := uuid.FromString(followerStr); err == nil {
 			r.FollowerID = fid
 		}
-		if fgid, err := uuid.Parse(followingStr); err == nil {
+		if fgid, err := uuid.FromString(followingStr); err == nil {
 			r.FollowingID = fgid
 		}
 		// Try parsing time

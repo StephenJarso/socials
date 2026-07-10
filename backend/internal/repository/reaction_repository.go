@@ -6,7 +6,7 @@ import (
 
 	"backend/internal/models"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // sqliteReactionRepository implements the interface for SQLite

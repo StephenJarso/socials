@@ -8,7 +8,7 @@ import (
 	"backend/internal/models"
 	"backend/internal/websocket"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 	gorillaWS "github.com/gorilla/websocket"
 )
 
@@ -52,7 +52,7 @@ func (h *WebSocketHandler) HandleWebSocket(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	userID, err := uuid.Parse(userIDStr)
+	userID, err := uuid.FromString(userIDStr)
 	if err != nil {
 		conn.Close()
 		http.Error(w, "invalid user ID", http.StatusBadRequest)

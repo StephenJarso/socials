@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 
 	_ "github.com/mattn/go-sqlite3"
 
@@ -156,7 +156,7 @@ func (s *ChatService) SendPrivateMessage(
 	}
 
 	msg := &models.PrivateMessage{
-		ID:          uuid.New(),
+		ID:          uuid.Must(uuid.NewV4()),
 		SenderID:    senderID,
 		RecipientID: recipientID,
 		Content:     content,
@@ -207,7 +207,7 @@ func (s *ChatService) SendGroupMessage(
 	}
 
 	msg := &models.GroupMessage{
-		ID:        uuid.New(),
+		ID:        uuid.Must(uuid.NewV4()),
 		GroupID:   groupID,
 		SenderID:  senderID,
 		Content:   content,

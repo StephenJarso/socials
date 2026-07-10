@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"backend/internal/models"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // EventRepository defines all event database operations

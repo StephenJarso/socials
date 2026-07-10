@@ -9,7 +9,7 @@ import (
 	"backend/internal/repository"
 	"backend/internal/websocket"
 
-	"github.com/google/uuid"
+	"github.com/gofrs/uuid"
 )
 
 // PostService defines the interface for post-related business logic
@@ -117,7 +117,7 @@ func (s *postService) CreatePost(ctx context.Context, userID uuid.UUID, req Crea
 	}
 
 	post := &models.Post{
-		ID:           uuid.New(),
+		ID:           uuid.Must(uuid.NewV4()),
 		UserID:       userID,
 		Content:      req.Content,
 		ImagePath:    imagePath,
@@ -135,7 +135,7 @@ func (s *postService) CreatePost(ctx context.Context, userID uuid.UUID, req Crea
 	if req.PrivacyLevel == "private" && len(req.RecipientIDs) > 0 {
 		for _, recipientID := range req.RecipientIDs {
 			recipient := &models.PostRecipient{
-				ID:        uuid.New(),
+				ID:        uuid.Must(uuid.NewV4()),
 				PostID:    post.ID,
 				UserID:    recipientID,
 				CreatedAt: now,
@@ -360,8 +360,8 @@ func (s *postService) CheckPostVisibility(ctx context.Context, postID, viewerID 
 	case "public":
 		return true, nil
 	case "friends":
-		// Check if there is an accepted follow relationship
-		follow, err := s.userRepo.GetFollowRelationship(ctx, post.UserID, viewerID)
+		// Check if there is an accepted follow relationship (viewer follows author)
+		follow, err := s.userRepo.GetFollowRelationship(ctx, viewerID, post.UserID)
 		if err != nil {
 			return false, err
 		}
@@ -388,7 +388,7 @@ func (s *postService) CheckPostVisibility(ctx context.Context, postID, viewerID 
 // AddPostRecipient adds a recipient to a private post
 func (s *postService) AddPostRecipient(ctx context.Context, postID, recipientID uuid.UUID) error {
 	recipient := &models.PostRecipient{
-		ID:        uuid.New(),
+		ID:        uuid.Must(uuid.NewV4()),
 		PostID:    postID,
 		UserID:    recipientID,
 		CreatedAt: time.Now(),
@@ -438,7 +438,7 @@ func (s *postService) GetUserFeed(ctx context.Context, userID uuid.UUID, limit, 
 	}
 
 	// Query posts from these users with privacy filtering
-	posts, err := s.postRepo.GetFeedPosts(ctx, userIDs, limit, offset)
+	posts, err := s.postRepo.GetFeedPosts(ctx, userID, userIDs, limit, offset)
 	if err != nil {
 		return nil, err
 	}
