@@ -1,11 +1,21 @@
 package handlers
 
 import (
+    "bytes"
+    "context"
     "database/sql"
+    "encoding/json"
+    "net/http"
+    "net/http/httptest"
     "testing"
-    _ "github.com/mattn/go-sqlite3"
+    "time"
+
+    "backend/internal/repository"
+    "backend/internal/services"
+    "backend/internal/middleware"
 
     "github.com/gofrs/uuid"
+    _ "github.com/mattn/go-sqlite3"
 )
 
 func execSQL(t *testing.T, db *sql.DB, s string) {
@@ -53,4 +63,10 @@ func TestCreateEventIntegration(t *testing.T) {
         t.Fatalf("select group_member failed: %v", err)
     }
     t.Logf("group member user_id = %s", memberUserID)
+
+    eventRepo := repository.NewEventRepository(db)
+    eventRespRepo := repository.NewEventResponseRepository(db)
+    svc := services.NewEventService(eventRepo, eventRespRepo)
+
+    handler := NewEventHandler(svc, db, nil)
 }
