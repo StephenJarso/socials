@@ -357,3 +357,42 @@ func TestGroupPostCommentMembershipIntegration(t *testing.T) {
 		t.Fatalf("expected member get to succeed, got %d: %s", memberGetRR.Code, memberGetRR.Body.String())
 	}
 }
+
+func TestCommentReactionsIntegration(t *testing.T) {
+	env := setupCommentIntegrationTest(t)
+
+	authorID := uuid.Must(uuid.NewV4())
+	reactorID := uuid.Must(uuid.NewV4())
+	postID := uuid.Must(uuid.NewV4())
+	insertCommentUser(t, env.db, authorID, "Katherine", "Johnson")
+	insertCommentUser(t, env.db, reactorID, "Dorothy", "Vaughan")
+	insertCommentPost(t, env.db, postID, authorID, nil)
+
+	addCommentRR := performCommentRequest(t, http.MethodPost, "/api/posts/"+postID.String()+"/comments", postID.String(), authorID, map[string]string{
+		"content": "Reaction target",
+	}, env.handler.AddComment)
+	if addCommentRR.Code != http.StatusCreated {
+		t.Fatalf("unexpected add comment status: %d, body: %s", addCommentRR.Code, addCommentRR.Body.String())
+	}
+	comment := decodeCommentResponse(t, addCommentRR)
+
+	likeRR := performCommentRequest(t, http.MethodPost, "/api/comments/"+comment.ID+"/reactions", comment.ID, reactorID, map[string]string{
+		"reaction_type": "like",
+	}, env.handler.AddCommentReaction)
+	if likeRR.Code != http.StatusOK {
+		t.Fatalf("expected like to succeed, got %d: %s", likeRR.Code, likeRR.Body.String())
+	}
+
+	likedGetRR := performCommentRequest(t, http.MethodGet, "/api/posts/"+postID.String()+"/comments", postID.String(), reactorID, nil, env.handler.GetComments)
+	if likedGetRR.Code != http.StatusOK {
+		t.Fatalf("unexpected get after like status: %d, body: %s", likedGetRR.Code, likedGetRR.Body.String())
+	}
+	var likedComments []models.CommentResponse
+	if err := json.NewDecoder(likedGetRR.Body).Decode(&likedComments); err != nil {
+		t.Fatalf("decode liked comments: %v", err)
+	}
+	if len(likedComments) != 1 || likedComments[0].LikesCount != 1 || likedComments[0].DislikesCount != 0 || likedComments[0].UserReaction != "like" {
+		t.Fatalf("unexpected liked comment response: %#v", likedComments)
+	}
+
+}
