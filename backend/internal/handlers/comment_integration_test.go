@@ -413,4 +413,21 @@ func TestCommentReactionsIntegration(t *testing.T) {
 	if len(dislikedComments) != 1 || dislikedComments[0].LikesCount != 0 || dislikedComments[0].DislikesCount != 1 || dislikedComments[0].UserReaction != "dislike" {
 		t.Fatalf("unexpected disliked comment response: %#v", dislikedComments)
 	}
+
+	removeRR := performCommentRequest(t, http.MethodDelete, "/api/comments/"+comment.ID+"/reactions", comment.ID, reactorID, nil, env.handler.RemoveCommentReaction)
+	if removeRR.Code != http.StatusNoContent {
+		t.Fatalf("expected reaction delete to return 204, got %d: %s", removeRR.Code, removeRR.Body.String())
+	}
+
+	removedGetRR := performCommentRequest(t, http.MethodGet, "/api/posts/"+postID.String()+"/comments", postID.String(), reactorID, nil, env.handler.GetComments)
+	if removedGetRR.Code != http.StatusOK {
+		t.Fatalf("unexpected get after remove status: %d, body: %s", removedGetRR.Code, removedGetRR.Body.String())
+	}
+	var removedComments []models.CommentResponse
+	if err := json.NewDecoder(removedGetRR.Body).Decode(&removedComments); err != nil {
+		t.Fatalf("decode removed comments: %v", err)
+	}
+	if len(removedComments) != 1 || removedComments[0].LikesCount != 0 || removedComments[0].DislikesCount != 0 || removedComments[0].UserReaction != "" {
+		t.Fatalf("unexpected removed reaction comment response: %#v", removedComments)
+	}
 }
