@@ -29,9 +29,6 @@ export default function DashboardLayout({ children }) {
           <Sidebar />
         </aside>
         <main>{children}</main>
-        {/* <aside className="right-sidebar">
-          <RightSidebar />
-        </aside> */}
       </div>
     </ProtectedRoute>
   )
