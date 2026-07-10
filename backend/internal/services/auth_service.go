@@ -14,7 +14,6 @@ import (
 
 	"github.com/gofrs/uuid"
 	"golang.org/x/crypto/bcrypt"
-	"github.com/golang-jwt/jwt/v4"
 )
 
 var (
@@ -203,16 +202,6 @@ func AuthenticateUser(db *sql.DB, email, password string) (string, error) {
 	}
 
 	return userID, nil
-}
-
-func GenerateJWT(userID uuid.UUID) (string, error) {
-	secret := []byte("your-secret-key") // TODO: move to config
-	claims := jwt.MapClaims{
-		"sub": userID.String(),
-		"exp": time.Now().Add(7 * 24 * time.Hour).Unix(),
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(secret)
 }
 
 func StartSession(db *sql.DB, userID string) (models.Session, error) {

@@ -20,14 +20,14 @@ FROM debian:bookworm-slim
 
 RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /root/
+WORKDIR /app
 
 # Copy the binary from builder
-COPY --from=builder /server .
+COPY --from=builder /server /usr/local/bin/server
 
 # Copy migrations
 COPY --from=builder /app/pkg/db/migrations ./pkg/db/migrations
 
 EXPOSE 8080
 
-CMD ["./server"]
+CMD ["/usr/local/bin/server"]
