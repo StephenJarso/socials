@@ -199,3 +199,46 @@ func decodeCommentResponse(t *testing.T, rr *httptest.ResponseRecorder) models.C
 	}
 	return response
 }
+
+func TestAddAndGetCommentsIntegration(t *testing.T) {
+	env := setupCommentIntegrationTest(t)
+
+	authorID := uuid.Must(uuid.NewV4())
+	postID := uuid.Must(uuid.NewV4())
+	insertCommentUser(t, env.db, authorID, "Ada", "Lovelace")
+	insertCommentPost(t, env.db, postID, authorID, nil)
+
+	addRR := performCommentRequest(t, http.MethodPost, "/api/posts/"+postID.String()+"/comments", postID.String(), authorID, map[string]string{
+		"content":   "First integration comment",
+		"image_url": "/uploads/comment.png",
+	}, env.handler.AddComment)
+	if addRR.Code != http.StatusCreated {
+		t.Fatalf("unexpected add status: %d, body: %s", addRR.Code, addRR.Body.String())
+	}
+
+	added := decodeCommentResponse(t, addRR)
+	if added.Content != "First integration comment" {
+		t.Fatalf("unexpected comment content: %q", added.Content)
+	}
+	if added.AuthorName != "Ada Lovelace" {
+		t.Fatalf("unexpected author name: %q", added.AuthorName)
+	}
+	if added.ImageUrl != "/uploads/comment.png" {
+		t.Fatalf("unexpected image url: %q", added.ImageUrl)
+	}
+	getRR := performCommentRequest(t, http.MethodGet, "/api/posts/"+postID.String()+"/comments?limit=10", postID.String(), authorID, nil, env.handler.GetComments)
+	if getRR.Code != http.StatusOK {
+		t.Fatalf("unexpected get status: %d, body: %s", getRR.Code, getRR.Body.String())
+	}
+
+	var comments []models.CommentResponse
+	if err := json.NewDecoder(getRR.Body).Decode(&comments); err != nil {
+		t.Fatalf("decode comments: %v", err)
+	}
+	if len(comments) != 1 {
+		t.Fatalf("expected 1 comment, got %d", len(comments))
+	}
+	if comments[0].ID != added.ID || comments[0].Content != added.Content {
+		t.Fatalf("unexpected listed comment: %#v", comments[0])
+	}
+}
