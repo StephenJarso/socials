@@ -395,4 +395,22 @@ func TestCommentReactionsIntegration(t *testing.T) {
 		t.Fatalf("unexpected liked comment response: %#v", likedComments)
 	}
 
+	dislikeRR := performCommentRequest(t, http.MethodPost, "/api/comments/"+comment.ID+"/reactions", comment.ID, reactorID, map[string]string{
+		"reaction_type": "dislike",
+	}, env.handler.AddCommentReaction)
+	if dislikeRR.Code != http.StatusOK {
+		t.Fatalf("expected dislike update to succeed, got %d: %s", dislikeRR.Code, dislikeRR.Body.String())
+	}
+
+	dislikedGetRR := performCommentRequest(t, http.MethodGet, "/api/posts/"+postID.String()+"/comments", postID.String(), reactorID, nil, env.handler.GetComments)
+	if dislikedGetRR.Code != http.StatusOK {
+		t.Fatalf("unexpected get after dislike status: %d, body: %s", dislikedGetRR.Code, dislikedGetRR.Body.String())
+	}
+	var dislikedComments []models.CommentResponse
+	if err := json.NewDecoder(dislikedGetRR.Body).Decode(&dislikedComments); err != nil {
+		t.Fatalf("decode disliked comments: %v", err)
+	}
+	if len(dislikedComments) != 1 || dislikedComments[0].LikesCount != 0 || dislikedComments[0].DislikesCount != 1 || dislikedComments[0].UserReaction != "dislike" {
+		t.Fatalf("unexpected disliked comment response: %#v", dislikedComments)
+	}
 }
