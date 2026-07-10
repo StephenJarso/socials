@@ -226,6 +226,10 @@ func TestAddAndGetCommentsIntegration(t *testing.T) {
 	if added.ImageUrl != "/uploads/comment.png" {
 		t.Fatalf("unexpected image url: %q", added.ImageUrl)
 	}
+	if len(env.hub.messages) != 1 || env.hub.messages[0].Type != "comment_created" {
+		t.Fatalf("expected one comment_created websocket message, got %#v", env.hub.messages)
+	}
+
 	var storedContent string
 	if err := env.db.QueryRow("SELECT content FROM comments WHERE id = ?", added.ID).Scan(&storedContent); err != nil {
 		t.Fatalf("query stored comment: %v", err)
