@@ -254,3 +254,58 @@ func TestAddAndGetCommentsIntegration(t *testing.T) {
 		t.Fatalf("unexpected listed comment: %#v", comments[0])
 	}
 }
+
+func TestCommentRepliesIntegration(t *testing.T) {
+	env := setupCommentIntegrationTest(t)
+
+	userID := uuid.Must(uuid.NewV4())
+	postID := uuid.Must(uuid.NewV4())
+	otherPostID := uuid.Must(uuid.NewV4())
+	insertCommentUser(t, env.db, userID, "Grace", "Hopper")
+	insertCommentPost(t, env.db, postID, userID, nil)
+	insertCommentPost(t, env.db, otherPostID, userID, nil)
+
+	parentRR := performCommentRequest(t, http.MethodPost, "/api/posts/"+postID.String()+"/comments", postID.String(), userID, map[string]string{
+		"content": "Parent comment",
+	}, env.handler.AddComment)
+	if parentRR.Code != http.StatusCreated {
+		t.Fatalf("unexpected parent status: %d, body: %s", parentRR.Code, parentRR.Body.String())
+	}
+	parent := decodeCommentResponse(t, parentRR)
+
+	replyRR := performCommentRequest(t, http.MethodPost, "/api/posts/"+postID.String()+"/comments", postID.String(), userID, map[string]string{
+		"content":   "Reply comment",
+		"parent_id": parent.ID,
+	}, env.handler.AddComment)
+	if replyRR.Code != http.StatusCreated {
+		t.Fatalf("unexpected reply status: %d, body: %s", replyRR.Code, replyRR.Body.String())
+	}
+	reply := decodeCommentResponse(t, replyRR)
+	if reply.ParentID == nil || *reply.ParentID != parent.ID {
+		t.Fatalf("expected reply parent_id %s, got %#v", parent.ID, reply.ParentID)
+	}
+
+	nestedReplyRR := performCommentRequest(t, http.MethodPost, "/api/posts/"+postID.String()+"/comments", postID.String(), userID, map[string]string{
+		"content":   "Nested reply",
+		"parent_id": reply.ID,
+	}, env.handler.AddComment)
+	if nestedReplyRR.Code != http.StatusBadRequest {
+		t.Fatalf("expected nested reply to fail with 400, got %d: %s", nestedReplyRR.Code, nestedReplyRR.Body.String())
+	}
+
+	otherParentRR := performCommentRequest(t, http.MethodPost, "/api/posts/"+otherPostID.String()+"/comments", otherPostID.String(), userID, map[string]string{
+		"content": "Other parent",
+	}, env.handler.AddComment)
+	if otherParentRR.Code != http.StatusCreated {
+		t.Fatalf("unexpected other parent status: %d, body: %s", otherParentRR.Code, otherParentRR.Body.String())
+	}
+	otherParent := decodeCommentResponse(t, otherParentRR)
+
+	wrongPostReplyRR := performCommentRequest(t, http.MethodPost, "/api/posts/"+postID.String()+"/comments", postID.String(), userID, map[string]string{
+		"content":   "Wrong post reply",
+		"parent_id": otherParent.ID,
+	}, env.handler.AddComment)
+	if wrongPostReplyRR.Code != http.StatusBadRequest {
+		t.Fatalf("expected cross-post reply to fail with 400, got %d: %s", wrongPostReplyRR.Code, wrongPostReplyRR.Body.String())
+	}
+}
