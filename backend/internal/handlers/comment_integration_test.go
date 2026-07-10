@@ -226,6 +226,14 @@ func TestAddAndGetCommentsIntegration(t *testing.T) {
 	if added.ImageUrl != "/uploads/comment.png" {
 		t.Fatalf("unexpected image url: %q", added.ImageUrl)
 	}
+	var storedContent string
+	if err := env.db.QueryRow("SELECT content FROM comments WHERE id = ?", added.ID).Scan(&storedContent); err != nil {
+		t.Fatalf("query stored comment: %v", err)
+	}
+	if storedContent != "First integration comment" {
+		t.Fatalf("unexpected stored content: %q", storedContent)
+	}
+
 	getRR := performCommentRequest(t, http.MethodGet, "/api/posts/"+postID.String()+"/comments?limit=10", postID.String(), authorID, nil, env.handler.GetComments)
 	if getRR.Code != http.StatusOK {
 		t.Fatalf("unexpected get status: %d, body: %s", getRR.Code, getRR.Body.String())
