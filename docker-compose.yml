@@ -18,11 +18,10 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        - BACKEND_API_URL=http://backend:8080/api
     ports:
       - "3000:3000"
-    environment:
-      - NEXT_PUBLIC_API_BASE_URL=http://backend:8080/api
-      - NEXT_PUBLIC_WS_URL=ws://backend:8080/ws
     depends_on:
       - backend
     networks:

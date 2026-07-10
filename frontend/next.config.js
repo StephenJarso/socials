@@ -4,6 +4,7 @@ const path = require('path')
 const nextConfig = {
   reactStrictMode: true,
   output: 'standalone',
+  devIndicators: false,
   images: {
     remotePatterns: [
       {
@@ -34,9 +35,11 @@ const nextConfig = {
     return [
       {
         source: '/api/:path*',
-        destination: process.env.NEXT_PUBLIC_API_BASE_URL
-          ? `${process.env.NEXT_PUBLIC_API_BASE_URL}/:path*`
-          : 'http://localhost:8080/api/:path*',
+        destination: process.env.BACKEND_API_URL
+          ? `${process.env.BACKEND_API_URL}/:path*`
+          : process.env.NEXT_PUBLIC_API_BASE_URL
+            ? `${process.env.NEXT_PUBLIC_API_BASE_URL}/:path*`
+            : 'http://localhost:8080/api/:path*',
       },
     ]
   },
