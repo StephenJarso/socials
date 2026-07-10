@@ -47,3 +47,38 @@ func TestDeletePost_Permissions(t *testing.T) {
 	var userRepo repository.UserRepository
 	var imageRepo repository.ImageRepository
 	var groupRepo repository.GroupRepository
+// Initialize our target post service engine with all dependencies accounted for
+	service := NewPostService(postRepo, reactionRepo, userRepo, imageRepo, groupRepo)
+
+	// Generate UUIDs using the team's gofrs package
+	ownerID := uuid.Must(uuid.NewV4())
+	strangerID := uuid.Must(uuid.NewV4())
+	postID := uuid.Must(uuid.NewV4())
+
+	// Plant a real post into the DB via the repo layer
+	mockPost := &models.Post{
+		ID:           postID,
+		UserID:       ownerID, // Setting the owner
+		Content:      "Testing permissions on delete operations",
+		PrivacyLevel: "public",
+		CreatedAt:    time.Now(),
+		UpdatedAt:    time.Now(),
+	}
+	if err := postRepo.Create(context.Background(), mockPost); err != nil {
+		t.Fatalf("failed to stage initial mock post: %v", err)
+	}
+
+	ctx := context.Background()
+
+	// 2. ACT & ASSERT: Try to delete the post as a stranger (Expect failure)
+	err = service.DeletePost(ctx, postID, strangerID)
+	if err == nil {
+		t.Errorf("Security Flaw: A stranger was permitted to delete someone else's post!")
+	}
+
+	// 3. ACT & ASSERT: Try to delete the post as the actual owner (Expect success)
+	err = service.DeletePost(ctx, postID, ownerID)
+	if err != nil {
+		t.Errorf("Expected post owner to clear deletion permission checks, got: %v", err)
+	}
+}
